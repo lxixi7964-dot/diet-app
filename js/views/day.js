@@ -17,6 +17,24 @@
       '</div>';
   }
 
+  // 3 低 1 高的四拍节律，标出本轮所处位置。
+  function rhythmStrip(dayNumber) {
+    var pos = (dayNumber - 1) % 4;
+    var beats = ['低', '低', '低', '高'].map(function (lb, i) {
+      return '<span class="beat ' + (i === 3 ? 'high' : 'low') + (i === pos ? ' current' : '') + '">' + lb + '</span>';
+    }).join('');
+    var spoken = '3 低 1 高循环：本轮第 ' + (pos + 1) + ' 天为' + (pos === 3 ? '高碳日' : '低碳日');
+    return '<div class="rhythm" role="img" aria-label="' + spoken + '">' + beats + '</div>';
+  }
+
+  // 低碳 / 高碳 切换：按天覆盖，已吃过的按原餐单快照保留。
+  function typeSwitch(dateISO, cur) {
+    return '<div class="type-switch" role="group" aria-label="这一天按哪种餐单">' +
+      '<button class="seg' + (cur === 'low' ? ' on' : '') + '" data-daytype="low" aria-pressed="' + (cur === 'low') + '">低碳</button>' +
+      '<button class="seg' + (cur === 'high' ? ' on' : '') + '" data-daytype="high" aria-pressed="' + (cur === 'high') + '">高碳</button>' +
+      '</div>';
+  }
+
   function render(container, dateISO, opts) {
     opts = opts || {};
     var y = window.scrollY;
@@ -31,21 +49,23 @@
     html += '<div class="day-head">' +
       '<div class="day-top">' +
         '<div class="day-title-group">' +
-          '<div class="eyebrow">MY DAILY PLAN</div>' +
-          '<div class="day-date">' + mdLabel(dateISO) + ' <span>' + meta.weekday + '</span></div>' +
-          '<div class="day-sub">' + (meta.inPlan ? ('第 ' + meta.dayNumber + ' 天 <span>/</span> ' + C.TOTAL_DAYS + ' 天计划') : '不在 30 天计划内') + '</div>' +
+          '<h1 class="day-date">' + mdLabel(dateISO) + ' <span>' + meta.weekday + '</span></h1>' +
+          '<div class="day-sub">' + (meta.inPlan ? ('第 ' + meta.dayNumber + ' 天 · 共 ' + C.TOTAL_DAYS + ' 天') : '不在 30 天计划内') + '</div>' +
         '</div>' +
-        (meta.inPlan ? ('<div class="day-tag ' + meta.type + '"><span class="status-dot"></span>' + meta.typeLabel + '</div>') : '') +
+        (meta.inPlan ? typeSwitch(dateISO, meta.type) : '') +
       '</div>';
 
     if (meta.inPlan) {
       var comp = D.completionOf(dateISO);
+      html += meta.overridden
+        ? '<div class="rhythm-note">这天已改为' + meta.typeLabel + '（原计划第 ' + meta.dayNumber + ' 天）</div>'
+        : rhythmStrip(meta.dayNumber);
       var pct = Math.round(comp.ratio * 100);
       html += '<div class="day-macros">' +
-        '<div class="energy-label">今日能量目标</div>' +
+        '<div class="energy-label">当日能量目标</div>' +
         '<div class="big-kcal">' + meta.macros.kcal + '<span>kcal</span></div>' + macroLine(meta.macros) +
       '</div>' +
-      '<div class="cost-line"><span>今日预计花费</span><b>' + U.money(D.dayPlannedCost(dateISO)) + '</b>' +
+      '<div class="cost-line"><span>当日预计花费</span><b>' + U.money(D.dayPlannedCost(dateISO)) + '</b>' +
         (function () { var a = D.dayActualCost(dateISO); return a > 0 ? ('<span class="actual-cost">已完成 ' + U.money(a) + '</span>') : ''; })() +
       '</div>' +
       '<div class="progress"><div class="progress-bar"><i style="width:' + pct + '%"></i></div>' +
@@ -67,8 +87,8 @@
 
     // ---------- 吃 ----------
     html += '<div class="card">' + UI.sectionTitle('meal', '今日饮食', '按时用餐，轻松打卡');
-    D.mealTasks(dateISO).forEach(function (t) {
-      html += mealRow(dateISO, t);
+    D.mealRowModel(dateISO).forEach(function (row) {
+      html += mealRow(dateISO, row);
     });
     html += '</div>';
 
@@ -88,7 +108,7 @@
 
     // ---------- 合计 ----------
     html += '<div class="card macros-card">' +
-      '<div>今日合计：<b>' + meta.macros.kcal + ' kcal</b></div>' + macroLine(meta.macros) +
+      '<div>当日合计：<b>' + meta.macros.kcal + ' kcal</b></div>' + macroLine(meta.macros) +
       (meta.type === 'low'
         ? '<div class="fineprint">低碳日约 ' + meta.macros.kcal + ' kcal 低于基础代谢约 ' + meta.macros.bmr + ' kcal，属刻意控碳；别额外超标，补剂照吃。</div>'
         : '') +
@@ -102,7 +122,11 @@
     window.scrollTo(0, y);
   }
 
-  function mealRow(dateISO, t) {
+  function mealRow(dateISO, row) {
+    var t = row.def;
+    var checked = S.isChecked(dateISO, row.taskId);
+    var inherited = checked && row.plan !== row.curType;
+
     if (t.info) {
       return '<div class="task task-info">' +
         '<div class="task-main">' +
@@ -111,11 +135,10 @@
           '<div class="task-amt">' + U.esc(t.amount) + '</div>' +
         '</div></div>';
     }
-    var checked = S.isChecked(dateISO, t.id);
     var cost = D.taskCost(dateISO, t);
     var html = '<div class="task' + (checked ? ' done' : '') + '">' +
       '<label class="task-label">' +
-        '<input type="checkbox" class="chk" data-task="' + t.id + '"' + (checked ? ' checked' : '') + '>' +
+        '<input type="checkbox" class="chk" data-task="' + row.taskId + '"' + (checked ? ' checked' : '') + '>' +
         '<div class="task-main">' +
           '<div class="task-time">' + t.time + '</div>' +
           '<div class="task-title">' + U.esc(t.title) +
@@ -123,13 +146,15 @@
           '<div class="task-amt">' + U.esc(t.amount) + '</div>' +
           (cost > 0 ? '<div class="task-cost">约 ' + U.money(cost) + '</div>' : '') +
           (t.proteinScoop ? '<div class="task-note">一天只扣 1 勺（与练后是同一勺）</div>' : '') +
+          (inherited ? '<div class="task-note">按原' + (row.plan === 'high' ? '高碳' : '低碳') + '日餐单记录，已吃不重复扣</div>' : '') +
         '</div>' +
       '</label>';
     if (t.riceChoice) {
       var cur = D.riceChoiceFor(dateISO);
-      html += '<div class="rice-choice">米饭量：' +
-        '<button class="seg' + (cur === 2.5 ? ' on' : '') + '" data-rice="2.5">2.5 两</button>' +
-        '<button class="seg' + (cur === 3 ? ' on' : '') + '" data-rice="3">3 两</button>' +
+      html += '<div class="rice-choice" role="group" aria-label="米饭量">' +
+        '<span aria-hidden="true">米饭</span>' +
+        '<button class="seg' + (cur === 2.5 ? ' on' : '') + '" data-rice="2.5" aria-pressed="' + (cur === 2.5) + '">2.5 两</button>' +
+        '<button class="seg' + (cur === 3 ? ' on' : '') + '" data-rice="3" aria-pressed="' + (cur === 3) + '">3 两</button>' +
         '</div>';
     }
     html += '</div>';
@@ -197,9 +222,9 @@
     }
     var html = '<div class="card">' + UI.sectionTitle('weight', '身体记录', '晨起空腹测量') +
       '<div class="fineprint">早晨起床、上完厕所、空腹、穿最少衣服、同一个秤。</div>' +
-      '<div class="unit-toggle">单位：' +
-        '<button class="seg' + (unit === '斤' ? ' on' : '') + '" data-unit="jin">斤</button>' +
-        '<button class="seg' + (unit === 'kg' ? ' on' : '') + '" data-unit="kg">kg</button>' +
+      '<div class="unit-toggle" role="group" aria-label="体重单位">单位：' +
+        '<button class="seg' + (unit === '斤' ? ' on' : '') + '" data-unit="jin" aria-pressed="' + (unit === '斤') + '">斤</button>' +
+        '<button class="seg' + (unit === 'kg' ? ' on' : '') + '" data-unit="kg" aria-pressed="' + (unit === 'kg') + '">kg</button>' +
       '</div>' +
       '<div class="weigh-row">' +
         '<input type="number" step="0.1" id="weight-input" class="input" placeholder="体重（' + unit + '）" value="' + shownVal + '">' +
@@ -275,14 +300,52 @@
     container.querySelectorAll('input.chk[data-task]').forEach(function (cb) {
       cb.addEventListener('change', function () {
         var taskId = cb.getAttribute('data-task');
+        var isMeal = taskId.indexOf('meal_') === 0;
         if (cb.checked) {
           warnIfShort(dateISO, taskId);
+          if (isMeal) {
+            // 记录这次打卡用的是哪套餐单，之后改日类型也不会算错
+            var st = S.get();
+            if (!st.checkinPlan[dateISO]) st.checkinPlan[dateISO] = {};
+            st.checkinPlan[dateISO][taskId] = D.mealTaskPlan(dateISO, taskId);
+          }
           S.setChecked(dateISO, taskId, true);
         } else {
+          if (isMeal) {
+            var st2 = S.get();
+            if (st2.checkinPlan[dateISO]) {
+              delete st2.checkinPlan[dateISO][taskId];
+              if (Object.keys(st2.checkinPlan[dateISO]).length === 0) delete st2.checkinPlan[dateISO];
+            }
+          }
           S.setChecked(dateISO, taskId, false);
         }
         render(container, dateISO, opts);
         if (App.refreshChrome) App.refreshChrome();
+      });
+    });
+
+    // 低碳 / 高碳 切换
+    container.querySelectorAll('[data-daytype]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        var target = btn.getAttribute('data-daytype');
+        if (target === D.dayType(dateISO)) return;
+        UI.confirm('改为' + (target === 'high' ? '高碳' : '低碳') + '日？',
+          '这一天的餐单、热量和预计花费会切换。已经打勾吃过的东西按原餐单保留记录，不会重复扣库存。',
+          function () {
+            var st = S.get();
+            // 切换前给现有打卡补上快照（含旧版本没有快照的数据）
+            if (!st.checkinPlan[dateISO]) st.checkinPlan[dateISO] = {};
+            D.mealRowModel(dateISO).forEach(function (row) {
+              if (S.isChecked(dateISO, row.taskId)) st.checkinPlan[dateISO][row.taskId] = row.plan;
+            });
+            if (target === D.naturalType(dateISO)) delete st.dayOverrides[dateISO];
+            else st.dayOverrides[dateISO] = target;
+            S.save();
+            render(container, dateISO, opts);
+            if (App.refreshChrome) App.refreshChrome();
+          }, '切换');
       });
     });
 
@@ -344,7 +407,7 @@
     entries.forEach(function (e) {
       var item = C.items[e.itemId];
       if (item.trackStock === false) return;
-      if (D.stockOf(e.itemId) < e.qty) short.push(item.name);
+      if (D.stockShown(e.itemId) < e.qty) short.push(item.name);
     });
     short = short.filter(function (v, i, a) { return a.indexOf(v) === i; });
     if (short.length) UI.toast('库存不足：' + short.join('、') + '，记得补货');

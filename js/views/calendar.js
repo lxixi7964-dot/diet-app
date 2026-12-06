@@ -11,7 +11,7 @@
     var end = U.parseISO(U.addDays(C.START_DATE, C.TOTAL_DAYS - 1));
     var today = U.todayISO();
 
-    var html = '<div class="day-head compact"><div class="day-top"><div class="day-title-group"><div class="eyebrow">30 DAY JOURNEY</div><div class="day-date">训练日历</div>' +
+    var html = '<div class="day-head compact"><div class="day-top"><div class="day-title-group"><h1 class="day-date">训练日历</h1>' +
       '<div class="day-sub">' + C.START_DATE + ' 起 · 共 ' + C.TOTAL_DAYS + ' 天</div></div></div></div>';
 
     var y = start.getFullYear(), m = start.getMonth();
@@ -26,6 +26,7 @@
     html += '<div class="legend cal-legend">' +
       '<span><i class="tag-low"></i>低碳日</span>' +
       '<span><i class="tag-high"></i>高碳日</span>' +
+      '<span><i class="tag-adj"></i>已调整</span>' +
       '<span>点某天看那天的清单</span></div>';
 
     container.innerHTML = html;
@@ -46,16 +47,21 @@
         cells += '<div class="cal-cell outside"><span class="cal-num">' + d + '</span></div>';
         continue;
       }
-      var high = U.isHigh(iso);
+      var high = D.dayType(iso) === 'high';
+      var overridden = D.isOverridden(iso);
       var comp = D.completionOf(iso);
       var pct = Math.round(comp.ratio * 100);
       var cls = 'cal-cell plan ' + (high ? 'high' : 'low');
       if (comp.ratio >= 1) cls += ' completed';
       if (iso === today) cls += ' today';
-      cells += '<button class="' + cls + '" data-day="' + iso + '">' +
+      var spoken = (m + 1) + ' 月 ' + d + ' 日，' + (high ? '高碳日' : '低碳日') +
+        (overridden ? '（已手动调整）' : '') +
+        '，完成 ' + pct + '%' + (comp.ratio >= 1 ? '，已全部完成' : '') + (iso === today ? '，今天' : '');
+      cells += '<button class="' + cls + '" data-day="' + iso + '" aria-label="' + spoken + '">' +
         '<span class="cal-num">' + d + '</span>' +
         '<span class="cal-tag">' + (high ? '高' : '低') + '</span>' +
         '<span class="cal-prog"><i style="width:' + pct + '%"></i></span>' +
+        (overridden ? '<span class="cal-adj" title="已手动调整"></span>' : '') +
         (comp.ratio >= 1 ? '<span class="cal-check">✓</span>' : '') +
         '</button>';
     }

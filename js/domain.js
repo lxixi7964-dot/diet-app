@@ -15,17 +15,30 @@
     return arr;
   }
 
+  // 这一天的实际类型：手动调整优先，否则按 3 低 1 高循环。
+  function dayType(dateISO) {
+    var ov = st().dayOverrides[dateISO];
+    if (ov === 'low' || ov === 'high') return ov;
+    return U.isHigh(dateISO) ? 'high' : 'low';
+  }
+
+  function naturalType(dateISO) { return U.isHigh(dateISO) ? 'high' : 'low'; }
+
+  function isOverridden(dateISO) { return dayType(dateISO) !== naturalType(dateISO); }
+
   function dayMeta(dateISO) {
     var n = U.dayNumber(dateISO);
-    var high = U.isHigh(dateISO);
+    var type = dayType(dateISO);
+    var high = type === 'high';
     var inPlan = n >= 1 && n <= C.TOTAL_DAYS;
     return {
       iso: dateISO,
       dayNumber: n,
       inPlan: inPlan,
       isHigh: high,
-      type: high ? 'high' : 'low',
+      type: type,
       typeLabel: high ? '高碳日' : '低碳日',
+      overridden: isOverridden(dateISO),
       weekday: U.weekdayCN(dateISO),
       macros: high ? C.macros.high : C.macros.low,
       label: U.weekdayCN(dateISO) + ' · ' + (dateISO.slice(5).replace('-', '/'))
@@ -34,7 +47,34 @@
 
   // ---- 任务解析 ----
   function mealTasks(dateISO) {
-    return C.meals[U.dayType(dateISO)] || [];
+    return C.meals[dayType(dateISO)] || [];
+  }
+
+  function mealTaskDef(planType, taskId) {
+    var list = C.meals[planType] || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === taskId) return list[i];
+    return null;
+  }
+
+  // 某个餐任务当时按哪套餐单记账：已打勾的用快照，否则用当前类型。
+  function mealTaskPlan(dateISO, taskId) {
+    var cp = st().checkinPlan[dateISO];
+    var v = cp && cp[taskId];
+    return (v === 'low' || v === 'high') ? v : dayType(dateISO);
+  }
+
+  // 今日餐列表：当前餐单的行；已按旧餐单打勾的行沿用原定义（继承已吃）。
+  function mealRowModel(dateISO) {
+    var cur = dayType(dateISO);
+    var other = cur === 'high' ? 'low' : 'high';
+    var ids = [];
+    (C.meals[cur] || []).forEach(function (t) { ids.push(t.id); });
+    (C.meals[other] || []).forEach(function (t) { if (ids.indexOf(t.id) === -1) ids.push(t.id); });
+    return ids.map(function (id) {
+      var plan = mealTaskPlan(dateISO, id);
+      var def = mealTaskDef(plan, id) || mealTaskDef(cur, id);
+      return { taskId: id, plan: plan, def: def, curType: cur };
+    });
   }
 
   function riceChoiceFor(dateISO) {
@@ -55,13 +95,14 @@
     return out;
   }
 
-  // 某天所有可执行的『消耗』条目（吃 + 补剂），带打勾状态
+  // 某天所有可执行的『消耗』条目（吃 + 补剂）。已按旧餐单打勾的任务沿用快照。
   function consumptionEntries(dateISO) {
     var out = [];
-    mealTasks(dateISO).forEach(function (t) {
-      if (t.info || !t.deduct) return;
+    mealRowModel(dateISO).forEach(function (row) {
+      var t = row.def;
+      if (!t || t.info || !t.deduct) return;
       var dd = resolveDeduct(t, dateISO);
-      for (var id in dd) out.push({ taskId: t.id, itemId: id, qty: dd[id], group: 'meal' });
+      for (var id in dd) out.push({ taskId: row.taskId, itemId: id, qty: dd[id], group: 'meal', plan: row.plan });
     });
     C.supplements.forEach(function (t) {
       var dd = t.deduct || {};
@@ -70,7 +111,17 @@
     return out;
   }
 
-  // ---- 库存（动态计算，防漂移）----
+  // ---- 库存（盘点锚点模型）----
+  // stock = 锚点数量 + 锚点之后的购买 − 锚点之后（到昨天为止）的已打卡消耗。
+  // 锚点是用户确认过的真实余量，之后改/删账本记录不会把历史算崩。
+  function anchorOf(itemId) {
+    var a = st().stockAnchor[itemId];
+    if (a && a.date && isFinite(a.qty)) {
+      return { date: a.date, at: a.at || 0, qty: a.qty };
+    }
+    return { date: U.addDays(C.START_DATE, -1), at: 0, qty: 0 };
+  }
+
   function purchasedTotal(itemId) {
     var sum = 0;
     st().purchases.forEach(function (p) {
@@ -79,7 +130,53 @@
     return sum;
   }
 
-  function consumedTotal(itemId) {
+  function purchasesSince(itemId, a) {
+    var sum = 0;
+    st().purchases.forEach(function (p) {
+      if (p.itemId !== itemId) return;
+      var d = String(p.date);
+      if (d > a.date) sum += (p.baseQty || 0);
+      else if (d === a.date && (p.createdAt || 0) >= a.at) sum += (p.baseQty || 0);
+    });
+    return sum;
+  }
+
+  function consumedSince(itemId, a) {
+    var today = U.todayISO();
+    var sum = 0;
+    allPlanDates().forEach(function (dateISO) {
+      if (dateISO < a.date || dateISO > today) return;
+      consumptionEntries(dateISO).forEach(function (e) {
+        if (e.itemId !== itemId) return;
+        if (!S.isChecked(dateISO, e.taskId)) return;
+        // 锚点当天只算"盘点之后"才打的卡
+        if (dateISO === a.date && !(S.checkedAt(dateISO, e.taskId) >= a.at)) return;
+        sum += e.qty;
+      });
+    });
+    return sum;
+  }
+
+  function stockOf(itemId) {
+    var a = anchorOf(itemId);
+    return (a.qty || 0) + purchasesSince(itemId, a) - consumedSince(itemId, a);
+  }
+
+  // 界面永远显示非负；欠的另给小字提示。
+  function stockShown(itemId) { return Math.max(0, U.round2(stockOf(itemId))); }
+  function stockOver(itemId) { return Math.max(0, U.round2(-stockOf(itemId))); }
+
+  function setAnchor(itemId, qty, dateISO, atMs) {
+    st().stockAnchor[itemId] = {
+      date: dateISO || U.todayISO(),
+      at: atMs || Date.now(),
+      qty: U.round2(Math.max(0, qty))
+    };
+    S.save();
+  }
+
+  // 旧算法（迁移专用）：initial + manual + 全部购买 − 全部已打卡
+  function legacyStock(itemId) {
     var sum = 0;
     allPlanDates().forEach(function (dateISO) {
       consumptionEntries(dateISO).forEach(function (e) {
@@ -87,12 +184,27 @@
         if (S.isChecked(dateISO, e.taskId)) sum += e.qty;
       });
     });
-    return sum;
+    var s = st();
+    return (s.initialStock[itemId] || 0) + (s.manualDelta[itemId] || 0) + purchasedTotal(itemId) - sum;
   }
 
-  function stockOf(itemId) {
+  // 首次加载或升级时把旧库存折算成今天的盘点锚点（负数按 0）。返回是否发生了有数据的迁移。
+  function ensureStockMigration() {
     var s = st();
-    return (s.initialStock[itemId] || 0) + (s.manualDelta[itemId] || 0) + purchasedTotal(itemId) - consumedTotal(itemId);
+    if (s.stockModel === 2) return false;
+    var hadData = !!s.onboarded || (s.purchases && s.purchases.length > 0) ||
+      Object.keys(s.checkins || {}).length > 0;
+    var today = U.todayISO();
+    var at = Date.now();
+    C.itemsOrder.forEach(function (id) {
+      var item = C.items[id];
+      if (item.disabled || item.trackStock === false) return;
+      var legacy = legacyStock(id);
+      s.stockAnchor[id] = { date: today, at: at, qty: legacy > 0 ? U.round2(legacy) : 0 };
+    });
+    s.stockModel = 2;
+    S.save();
+    return hadData;
   }
 
   // ---- 单价 ----
@@ -106,24 +218,29 @@
   }
 
   // ---- 花费 ----
-  function costOfEntries(entries) {
+  function dayPlannedCost(dateISO) {
     var total = 0;
-    entries.forEach(function (e) {
-      var p = priceOf(e.itemId);
-      if (p) total += p * e.qty;
+    mealRowModel(dateISO).forEach(function (row) {
+      if (row.def && row.def.deduct) total += taskCost(dateISO, row.def);
+    });
+    C.supplements.forEach(function (t) {
+      if (t.deduct) total += taskCost(dateISO, t);
     });
     return total;
   }
 
-  function dayPlannedCost(dateISO) {
-    return costOfEntries(consumptionEntries(dateISO));
-  }
-
   function dayActualCost(dateISO) {
-    var checked = consumptionEntries(dateISO).filter(function (e) {
-      return S.isChecked(dateISO, e.taskId);
+    var total = 0;
+    mealRowModel(dateISO).forEach(function (row) {
+      if (!row.def || !row.def.deduct) return;
+      if (!S.isChecked(dateISO, row.taskId)) return;
+      total += taskCost(dateISO, row.def);
     });
-    return costOfEntries(checked);
+    C.supplements.forEach(function (t) {
+      if (!t.deduct || !S.isChecked(dateISO, t.id)) return;
+      total += taskCost(dateISO, t);
+    });
+    return total;
   }
 
   // 某一餐/任务的花费
@@ -141,7 +258,7 @@
     C.itemsOrder.forEach(function (id) {
       var item = C.items[id];
       if (item.disabled || item.trackStock === false) return;
-      var stock = stockOf(id);
+      var stock = stockShown(id);
       var th = st().thresholds[id];
       if (th == null) th = item.threshold;
       if (stock <= th) out.push({ id: id, stock: stock, threshold: th });
@@ -152,7 +269,7 @@
   // 建议采购量（覆盖约 10 天）与预估花费。factor>1 时按整个采购单位凑整（如蛋白粉按袋）。
   function suggestedPurchase(itemId) {
     var item = C.items[itemId];
-    var stock = stockOf(itemId);
+    var stock = stockShown(itemId);
     var cover = Math.ceil((item.avgDaily || 0) * 10);
     var factor = item.factor || 1;
     var deficit = Math.max(0, cover - stock);
@@ -191,7 +308,7 @@
   function dayChecklist(dateISO) {
     // 返回所有『可打勾任务』的 id 列表（不含 info 行），用于完成度
     var ids = [];
-    mealTasks(dateISO).forEach(function (t) { if (!t.info) ids.push(t.id); });
+    mealRowModel(dateISO).forEach(function (row) { if (row.def && !row.def.info) ids.push(row.taskId); });
     C.supplements.forEach(function (t) { ids.push(t.id); });
     ids.push('train');
     ids.push('weigh');
@@ -211,14 +328,23 @@
 
   App.domain = {
     allPlanDates: allPlanDates,
+    dayType: dayType,
+    naturalType: naturalType,
+    isOverridden: isOverridden,
     dayMeta: dayMeta,
     mealTasks: mealTasks,
+    mealTaskDef: mealTaskDef,
+    mealTaskPlan: mealTaskPlan,
+    mealRowModel: mealRowModel,
     riceChoiceFor: riceChoiceFor,
     resolveDeduct: resolveDeduct,
     consumptionEntries: consumptionEntries,
     purchasedTotal: purchasedTotal,
-    consumedTotal: consumedTotal,
     stockOf: stockOf,
+    stockShown: stockShown,
+    stockOver: stockOver,
+    setAnchor: setAnchor,
+    ensureStockMigration: ensureStockMigration,
     priceOf: priceOf,
     dayPlannedCost: dayPlannedCost,
     dayActualCost: dayActualCost,

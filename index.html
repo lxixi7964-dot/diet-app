@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>饮食训练 · Daily Rhythm</title>
-  <meta name="theme-color" content="#f5f5f7">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="description" content="30 天低碳/高碳饮食 + 宿舍训练 + 库存 + 记账，本地存储，不上传。">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
@@ -18,7 +20,7 @@
   <header id="topbar" class="topbar"></header>
   <main id="view"></main>
   <nav id="tabbar" class="tabbar"></nav>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="modal-root"></div>
 
   <script src="js/config.js"></script>

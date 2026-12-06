@@ -43,14 +43,27 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 2200);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 3000);
   }
 
   function modalRoot() { return document.getElementById('modal-root'); }
 
+  var lastFocused = null;
+  var keyHandler = null;
+
+  function focusables(root) {
+    return Array.prototype.slice.call(root.querySelectorAll(
+      'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
+    )).filter(function (n) { return !n.disabled && n.offsetParent !== null; });
+  }
+
   function closeModal() {
     var root = modalRoot();
+    if (keyHandler) { document.removeEventListener('keydown', keyHandler); keyHandler = null; }
     if (root) { root.innerHTML = ''; root.classList.remove('show'); }
+    document.body.style.overflow = '';
+    if (lastFocused && lastFocused.isConnected && lastFocused.focus) lastFocused.focus();
+    lastFocused = null;
   }
 
   // opts: {title, body(html string), actions:[{label, primary, onClick}], dismissible, onMount(el)}
@@ -58,17 +71,24 @@
     opts = opts || {};
     var root = modalRoot();
     if (!root) return;
+    if (!lastFocused) lastFocused = document.activeElement;
+    if (keyHandler) { document.removeEventListener('keydown', keyHandler); keyHandler = null; }
+
     var actions = (opts.actions || []).map(function (a, i) {
       return '<button class="btn ' + (a.primary ? 'btn-primary' : 'btn-ghost') + '" data-action-idx="' + i + '">' + a.label + '</button>';
     }).join('');
     root.innerHTML =
       '<div class="overlay">' +
-      '<div class="modal" role="dialog">' +
-      (opts.title ? '<h3 class="modal-title">' + opts.title + '</h3>' : '') +
+      '<div class="modal" role="dialog" aria-modal="true" tabindex="-1"' +
+        (opts.title ? ' aria-labelledby="modal-title"' : ' aria-label="对话框"') + '>' +
+      (opts.title ? '<h3 class="modal-title" id="modal-title">' + opts.title + '</h3>' : '') +
       '<div class="modal-body">' + (opts.body || '') + '</div>' +
       (actions ? '<div class="modal-actions">' + actions + '</div>' : '') +
       '</div></div>';
     root.classList.add('show');
+    document.body.style.overflow = 'hidden';
+
+    var modal = root.querySelector('.modal');
 
     var overlay = root.querySelector('.overlay');
     if (opts.dismissible !== false) {
@@ -76,14 +96,34 @@
         if (e.target === overlay) closeModal();
       });
     }
+
+    keyHandler = function (e) {
+      if (e.key === 'Escape' && opts.dismissible !== false) {
+        e.preventDefault();
+        closeModal();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      var f = focusables(modal);
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', keyHandler);
+
     (opts.actions || []).forEach(function (a, i) {
       var btn = root.querySelector('[data-action-idx="' + i + '"]');
       if (btn) btn.addEventListener('click', function () {
         var keep = a.onClick ? a.onClick(root) : false;
-        if (!keep) closeModal();
+        // onClick 可能打开了新弹窗，此时不要关掉它。
+        if (!keep && modal.isConnected) closeModal();
       });
     });
     if (opts.onMount) opts.onMount(root);
+
+    var initial = modal.querySelector('input, select, textarea') || focusables(modal)[0] || modal;
+    if (initial && initial.focus) initial.focus();
   }
 
   function confirm(title, message, onYes, yesLabel) {

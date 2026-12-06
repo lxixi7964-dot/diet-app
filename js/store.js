@@ -20,15 +20,19 @@
   function defaults() {
     return {
       version: 1,
+      stockModel: 1,          // 1=旧算法（迁移后置 2=盘点锚点）
       onboarded: false,
       weightUnit: 'jin',
       targetWeight: '',
       thresholds: defaultThresholds(),
-      initialStock: defaultStock(),
-      manualDelta: defaultStock(),
-      checkins: {},
+      stockAnchor: {},        // {itemId: {date, at, qty}} 盘点锚点：那一刻真实库存
+      initialStock: defaultStock(),   // 旧字段，仅迁移用，不再参与计算
+      manualDelta: defaultStock(),    // 旧字段，仅迁移用，不再参与计算
+      checkins: {},           // {date: {taskId: 时间戳}} 打卡
       weights: {},
       riceChoices: {},
+      dayOverrides: {},       // {date: 'low'|'high'} 手动调整的日类型
+      checkinPlan: {},        // {date: {taskId: 'low'|'high'}} 打卡时的餐单快照
       purchases: [],
       shoppingNotes: {},
       journals: {}
@@ -53,8 +57,22 @@
     if (typeof out.checkins !== 'object' || !out.checkins) out.checkins = {};
     if (typeof out.weights !== 'object' || !out.weights) out.weights = {};
     if (typeof out.riceChoices !== 'object' || !out.riceChoices) out.riceChoices = {};
+    if (typeof out.dayOverrides !== 'object' || !out.dayOverrides) out.dayOverrides = {};
+    if (typeof out.checkinPlan !== 'object' || !out.checkinPlan) out.checkinPlan = {};
+    if (typeof out.stockAnchor !== 'object' || !out.stockAnchor) out.stockAnchor = {};
     if (typeof out.shoppingNotes !== 'object' || !out.shoppingNotes) out.shoppingNotes = {};
     if (typeof out.journals !== 'object' || !out.journals) out.journals = {};
+
+    // 老购买记录补齐 baseQty / createdAt，避免库存算漏
+    out.purchases.forEach(function (p) {
+      var item = C.items[p.itemId];
+      var factor = p.factor || (item && item.factor) || 1;
+      if (p.baseQty == null || !isFinite(p.baseQty)) p.baseQty = (p.totalQty || 0) * factor;
+      if (p.createdAt == null) p.createdAt = 0;
+      if ((p.unitPrice == null || !isFinite(p.unitPrice)) && p.totalPrice > 0 && p.baseQty > 0) {
+        p.unitPrice = Math.round((p.totalPrice / p.baseQty) * 100) / 100;
+      }
+    });
     return out;
   }
 
@@ -79,15 +97,21 @@
 
   function get() { if (!state) load(); return state; }
 
-  // 打卡状态读取/写入
+  // 打卡状态读取/写入。值为打卡时间戳（老数据为 true）。
   function isChecked(dateISO, taskId) {
     var d = state.checkins[dateISO];
     return !!(d && d[taskId]);
   }
 
+  function checkedAt(dateISO, taskId) {
+    var d = state.checkins[dateISO];
+    var v = d && d[taskId];
+    return typeof v === 'number' ? v : 0;
+  }
+
   function setChecked(dateISO, taskId, val) {
     if (!state.checkins[dateISO]) state.checkins[dateISO] = {};
-    if (val) state.checkins[dateISO][taskId] = true;
+    if (val) state.checkins[dateISO][taskId] = Date.now();
     else delete state.checkins[dateISO][taskId];
     // 顺带清理空对象，保持整洁
     if (Object.keys(state.checkins[dateISO]).length === 0) delete state.checkins[dateISO];
@@ -122,7 +146,7 @@
 
   App.store = {
     defaults: defaults, normalize: normalize, load: load, save: save, get: get,
-    isChecked: isChecked, setChecked: setChecked,
+    isChecked: isChecked, checkedAt: checkedAt, setChecked: setChecked,
     exportJSON: exportJSON, importJSON: importJSON, resetAll: resetAll, uid: uid
   };
 })();

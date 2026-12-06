@@ -13,7 +13,7 @@
     }
 
     var html = '<div class="day-head compact"><div class="day-top"><div class="day-title-group">' +
-      '<div class="eyebrow">PREFERENCES</div><div class="day-date">设置</div><div class="day-sub">目标、提醒与数据管理</div></div></div></div>';
+      '<h1 class="day-date">设置</h1><div class="day-sub">目标、提醒与数据管理</div></div></div></div>';
 
     // 基本信息
     html += '<div class="card">' + UI.sectionTitle('target', '目标与周期', '30 天计划') +

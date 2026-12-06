@@ -31,12 +31,11 @@
     var low = D.lowStockItems();
     tb.innerHTML =
       '<div class="topbar-inner">' +
-        '<div class="brand"><span class="brand-mark">' + UI.icon('logo') + '</span><span class="brand-copy">饮食训练<small>DAILY RHYTHM</small></span></div>' +
+        '<div class="brand"><span class="brand-mark">' + UI.icon('logo') + '</span><span class="brand-name">饮食训练</span></div>' +
         (low.length
-          ? '<button class="buy-chip" data-goto-buy><span class="status-dot"></span>待补货 ' + low.length + ' 项</button>'
+          ? '<button class="buy-chip" data-goto-buy aria-label="去库存页补货，共 ' + low.length + ' 项"><span class="status-dot"></span>待补货 ' + low.length + ' 项</button>'
           : '<span class="privacy-mini">' + UI.icon('shield') + '本地已保存</span>') +
-      '</div>' +
-      '<div class="topbar-sub">数据仅保存于此设备 · 建议定期导出备份</div>';
+      '</div>';
     var b = tb.querySelector('[data-goto-buy]');
     if (b) b.addEventListener('click', function () { location.hash = '#inventory'; });
   }
@@ -90,7 +89,7 @@
       return '<div class="setup-row">' +
         '<label>' + (item.emoji || '') + ' ' + U.esc(item.name) +
           ' <span class="muted small">(' + item.unit + ')</span></label>' +
-        '<input type="number" step="any" class="input" data-stock="' + id + '" value="' + U.round2(D.stockOf(id)) + '"></div>';
+        '<input type="number" step="any" min="0" class="input" data-stock="' + id + '" value="' + U.num(D.stockShown(id)) + '"></div>';
     }).join('');
 
     UI.openModal({
@@ -101,17 +100,16 @@
       actions: [
         { label: '取消' },
         { label: '保存库存', primary: true, onClick: function (root) {
+            var at = Date.now(), today = U.todayISO();
             C.itemsOrder.forEach(function (id) {
               if (C.items[id].disabled || C.items[id].trackStock === false) return;
               var inp = root.querySelector('[data-stock="' + id + '"]');
               if (!inp) return;
               var v = parseFloat(inp.value);
               if (isNaN(v)) return;
-              var manual = state.manualDelta[id] || 0;
-              var purch = D.purchasedTotal(id);
-              var cons = D.consumedTotal(id);
-              state.initialStock[id] = U.round2(v - manual - purch + cons);
+              state.stockAnchor[id] = { date: today, at: at, qty: U.round2(Math.max(0, v)) };
             });
+            state.stockModel = 2;
             state.onboarded = true;
             S.save();
             UI.toast('库存已保存');
@@ -140,10 +138,14 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     S.load();
+    var stockMigrated = D.ensureStockMigration();
     buildTabbar();
     renderTopbar();
     render();
     maybeOnboard();
+    if (stockMigrated) {
+      setTimeout(function () { UI.toast('库存算法已升级，建议逐项点「改」核对一次余量'); }, 900);
+    }
     window.addEventListener('hashchange', render);
   });
 

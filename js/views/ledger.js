@@ -17,7 +17,7 @@
     var avgPerDay = dayOfMonth > 0 ? monthTotal / dayOfMonth : 0;
 
     var html = '<div class="day-head compact"><div class="day-top"><div class="day-title-group">' +
-      '<div class="eyebrow">EXPENSES</div><div class="day-date">饮食账本</div><div class="day-sub">清楚记录每一笔投入</div></div></div></div>';
+      '<h1 class="day-date">饮食账本</h1><div class="day-sub">清楚记录每一笔投入</div></div></div></div>';
 
     // 汇总
     html += '<div class="card stat-card">' +
@@ -72,17 +72,19 @@
       list.forEach(function (p) {
         var item = C.items[p.itemId];
         if (!item) return;
+        var priceTxt = p.totalPrice ? U.money(p.totalPrice) : '金额未填';
+        var unitTxt = p.unitPrice ? '单价 ' + U.money(p.unitPrice) + '/' + item.unit : '单价未录入';
         html += '<div class="purchase-row">' +
           '<div class="purchase-main">' +
             '<div class="purchase-name">' + U.esc(item.name) +
               (p.place ? ' <span class="pill">' + U.esc(p.place) + '</span>' : '') + '</div>' +
             '<div class="muted small">' + U.esc(p.date) + ' · ' + U.num(p.totalQty) + ' ' + item.purchaseUnit +
-              ' · ' + U.money(p.totalPrice) + ' · 单价 ' + U.money(p.unitPrice) + '/' + item.unit + '</div>' +
+              ' · ' + priceTxt + ' · ' + unitTxt + '</div>' +
             (p.note ? '<div class="muted small">' + U.esc(p.note) + '</div>' : '') +
           '</div>' +
           '<div class="purchase-ctrl">' +
-            '<button class="round" data-edit="' + p.id + '">改</button>' +
-            '<button class="round danger" data-del="' + p.id + '">删</button>' +
+            '<button class="round" data-edit="' + p.id + '" aria-label="修改这笔' + U.esc(item.name) + '购买">改</button>' +
+            '<button class="round danger" data-del="' + p.id + '" aria-label="删除这笔' + U.esc(item.name) + '购买">删</button>' +
           '</div>' +
         '</div>';
       });
@@ -120,7 +122,8 @@
       pushPurchase({
         id: S.uid(), itemId: id, date: date, place: place,
         totalPrice: U.round2(price), totalQty: qty, factor: item.factor,
-        baseQty: baseQty, unitPrice: U.round2(price / baseQty), note: note
+        baseQty: baseQty, unitPrice: U.round2(price / baseQty), note: note,
+        createdAt: Date.now()
       });
       UI.toast('已记录，库存已加');
       render(container);
@@ -155,7 +158,7 @@
       body:
         '<label class="field">购买日期<input type="date" id="ed-date" class="input" value="' + p.date + '"></label>' +
         '<div class="two-col">' +
-          '<label class="field">总价 ¥<input type="number" step="0.01" id="ed-price" class="input" value="' + p.totalPrice + '"></label>' +
+          '<label class="field">总价 ¥<input type="number" step="0.01" id="ed-price" class="input" placeholder="可不填" value="' + (p.totalPrice != null ? p.totalPrice : '') + '"></label>' +
           '<label class="field">数量(' + item.purchaseUnit + ')<input type="number" step="any" id="ed-qty" class="input" value="' + p.totalQty + '"></label>' +
         '</div>' +
         '<label class="field">在哪买<input type="text" id="ed-place" class="input" value="' + U.esc(p.place || '') + '"></label>' +
@@ -166,13 +169,14 @@
             var date = root.querySelector('#ed-date').value || p.date;
             var price = parseFloat(root.querySelector('#ed-price').value);
             var qty = parseFloat(root.querySelector('#ed-qty').value);
-            if (isNaN(price) || price <= 0 || isNaN(qty) || qty <= 0) { UI.toast('价格或数量无效'); return true; }
+            if (isNaN(qty) || qty <= 0) { UI.toast('数量无效'); return true; }
+            var hasPrice = isFinite(price) && price > 0;
             var baseQty = qty * item.factor;
             p.date = date;
-            p.totalPrice = U.round2(price);
             p.totalQty = qty;
             p.baseQty = baseQty;
-            p.unitPrice = U.round2(price / baseQty);
+            p.totalPrice = hasPrice ? U.round2(price) : null;
+            p.unitPrice = hasPrice ? U.round2(price / baseQty) : null;
             p.place = root.querySelector('#ed-place').value;
             p.note = root.querySelector('#ed-note').value.trim();
             S.save();
