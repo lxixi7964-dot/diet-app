@@ -2,17 +2,17 @@
 (function () {
   'use strict';
   var App = window.App;
-  var C = App.config, U = App.utils, D = App.domain;
+  var U = App.utils, D = App.domain;
 
   var DOW = ['一', '二', '三', '四', '五', '六', '日']; // 周一开头
 
   function render(container) {
-    var start = U.parseISO(C.START_DATE);
-    var end = U.parseISO(U.addDays(C.START_DATE, C.TOTAL_DAYS - 1));
+    var start = U.parseISO(U.planStart());
+    var end = U.parseISO(U.planEnd());
     var today = U.todayISO();
 
     var html = '<div class="day-head compact"><div class="day-top"><div class="day-title-group"><h1 class="day-date">训练日历</h1>' +
-      '<div class="day-sub">' + C.START_DATE + ' 起 · 共 ' + C.TOTAL_DAYS + ' 天</div></div></div></div>';
+      '<div class="day-sub">' + U.planStart() + ' 起 · 共 ' + U.planDays() + ' 天</div></div></div></div>';
 
     var y = start.getFullYear(), m = start.getMonth();
     var endY = end.getFullYear(), endM = end.getMonth();

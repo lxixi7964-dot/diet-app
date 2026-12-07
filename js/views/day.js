@@ -50,7 +50,7 @@
       '<div class="day-top">' +
         '<div class="day-title-group">' +
           '<h1 class="day-date">' + mdLabel(dateISO) + ' <span>' + meta.weekday + '</span></h1>' +
-          '<div class="day-sub">' + (meta.inPlan ? ('第 ' + meta.dayNumber + ' 天 · 共 ' + C.TOTAL_DAYS + ' 天') : '不在 30 天计划内') + '</div>' +
+          '<div class="day-sub">' + (meta.inPlan ? ('第 ' + meta.dayNumber + ' 天 · 共 ' + U.planDays() + ' 天') : '不在这次计划内') + '</div>' +
         '</div>' +
         (meta.inPlan ? typeSwitch(dateISO, meta.type) : '') +
       '</div>';
@@ -76,8 +76,8 @@
     if (!meta.inPlan) {
       html += '<div class="card center muted">' +
         (meta.dayNumber < 1
-          ? ('计划将于 ' + C.START_DATE + ' 开始，还有 ' + (1 - meta.dayNumber) + ' 天。')
-          : '30 天计划已于 2027-01-01 结束，辛苦啦！') +
+          ? ('计划将于 ' + U.planStart() + ' 开始，还有 ' + (1 - meta.dayNumber) + ' 天。')
+          : '这次计划已于 ' + U.planEnd() + ' 结束，辛苦啦！') +
         '</div>';
       container.innerHTML = html;
       bindNav(container, opts);
@@ -116,6 +116,9 @@
 
     // ---------- 每日总结 ----------
     html += journalCard(dateISO);
+
+    // ---------- 清空本日打卡 ----------
+    html += clearDayCard(dateISO);
 
     container.innerHTML = html;
     bind(container, dateISO, opts);
@@ -240,7 +243,7 @@
   function weightChart(dateISO, unit) {
     var state = S.get();
     var pts = [];
-    D.allPlanDates().forEach(function (d) {
+    Object.keys(state.weights).sort().forEach(function (d) {
       var r = state.weights[d];
       if (r && r.jin != null) {
         var v = unit === 'kg' ? r.jin / 2 : r.jin;
@@ -285,6 +288,16 @@
     return '<div class="card">' + UI.sectionTitle('note', '每日总结', '写点感受') +
       '<textarea id="journal-input" class="input journal-input" rows="4" placeholder="今天吃得怎么样？训练累不累？有没有什么想记下来的……">' + U.esc(text) + '</textarea>' +
       '<div class="fineprint">只存在本机。写几天后可在「设置」里导出总结，发给智能体查看分析。</div>' +
+      '</div>';
+  }
+
+  function clearDayCard(dateISO) {
+    var d = S.get().checkins[dateISO];
+    var done = d ? Object.keys(d).length : 0;
+    if (!done) return '';
+    return '<div class="card">' + UI.sectionTitle('history', '清空本日打卡', '共 ' + done + ' 项已打卡') +
+      '<div class="fineprint">只清空这一天的饮食、补剂、训练打卡，库存扣减会自动恢复。体重、每日总结、低碳/高碳设置和账本记录都会保留。</div>' +
+      '<button class="btn btn-danger wide" data-action="clear-day">清空 ' + mdLabel(dateISO) + ' 的打卡</button>' +
       '</div>';
   }
 
@@ -369,6 +382,21 @@
         render(container, dateISO, opts);
       });
     });
+
+    // 清空本日打卡
+    var clearBtn = container.querySelector('[data-action="clear-day"]');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        UI.confirm('清空 ' + mdLabel(dateISO) + ' 的打卡？',
+          '会取消这一天所有打勾的饮食、补剂和训练，按打卡扣掉的库存会自动恢复。体重、每日总结、低碳/高碳设置和账本记录不受影响。',
+          function () {
+            S.clearDayCheckins(dateISO);
+            render(container, dateISO, opts);
+            if (App.refreshChrome) App.refreshChrome();
+            UI.toast('已清空打卡，库存已恢复');
+          }, '清空打卡');
+      });
+    }
 
     // 保存体重
     var saveBtn = container.querySelector('[data-action="save-weight"]');

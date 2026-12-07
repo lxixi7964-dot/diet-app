@@ -31,11 +31,25 @@
 
   function weekdayCN(iso) { return C.WEEKDAY_CN[parseISO(iso).getDay()]; }
 
-  function dayNumber(iso) { return diffDays(C.START_DATE, iso) + 1; }
+  // 计划周期存在状态里（设置页可改），未加载时退回 config 默认值。
+  function planStart() {
+    var s = App.store && App.store.get ? App.store.get() : null;
+    return (s && s.startDate) || C.START_DATE;
+  }
 
-  function inPlan(iso) { var n = dayNumber(iso); return n >= 1 && n <= C.TOTAL_DAYS; }
+  function planDays() {
+    var s = App.store && App.store.get ? App.store.get() : null;
+    var n = s && s.totalDays;
+    return (isFinite(n) && n >= 1) ? Math.floor(n) : C.TOTAL_DAYS;
+  }
 
-  function isHigh(iso) { var n = dayNumber(iso); return n >= 1 && n <= C.TOTAL_DAYS && n % 4 === 0; }
+  function planEnd() { return addDays(planStart(), planDays() - 1); }
+
+  function dayNumber(iso) { return diffDays(planStart(), iso) + 1; }
+
+  function inPlan(iso) { var n = dayNumber(iso); return n >= 1 && n <= planDays(); }
+
+  function isHigh(iso) { var n = dayNumber(iso); return n >= 1 && n <= planDays() && n % 4 === 0; }
 
   function dayType(iso) { return isHigh(iso) ? 'high' : 'low'; }
 
@@ -77,7 +91,8 @@
 
   App.utils = {
     pad2: pad2, toISO: toISO, parseISO: parseISO, addDays: addDays, diffDays: diffDays,
-    todayISO: todayISO, weekdayCN: weekdayCN, dayNumber: dayNumber, inPlan: inPlan,
+    todayISO: todayISO, weekdayCN: weekdayCN, planStart: planStart, planDays: planDays, planEnd: planEnd,
+    dayNumber: dayNumber, inPlan: inPlan,
     isHigh: isHigh, dayType: dayType, round2: round2, num: num, money: money,
     moneyOrDash: moneyOrDash, clamp: clamp, movingAvg: movingAvg, esc: esc
   };

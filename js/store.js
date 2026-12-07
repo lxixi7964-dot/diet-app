@@ -22,6 +22,8 @@
       version: 1,
       stockModel: 1,          // 1=旧算法（迁移后置 2=盘点锚点）
       onboarded: false,
+      startDate: C.START_DATE,  // 计划第 1 天（可在设置里改）
+      totalDays: C.TOTAL_DAYS,  // 计划天数（可在设置里改）
       weightUnit: 'jin',
       targetWeight: '',
       thresholds: defaultThresholds(),
@@ -54,6 +56,9 @@
       if (out.manualDelta[id] == null) out.manualDelta[id] = 0;
     });
     if (!Array.isArray(out.purchases)) out.purchases = [];
+    if (typeof out.startDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(out.startDate)) out.startDate = C.START_DATE;
+    if (!isFinite(out.totalDays) || out.totalDays < 1 || out.totalDays > 365) out.totalDays = C.TOTAL_DAYS;
+    out.totalDays = Math.floor(out.totalDays);
     if (typeof out.checkins !== 'object' || !out.checkins) out.checkins = {};
     if (typeof out.weights !== 'object' || !out.weights) out.weights = {};
     if (typeof out.riceChoices !== 'object' || !out.riceChoices) out.riceChoices = {};
@@ -118,6 +123,13 @@
     save();
   }
 
+  // 清空某天的全部打卡（饮食/补剂/训练）与餐单快照；体重、总结、碳日设置、账本不动。
+  function clearDayCheckins(dateISO) {
+    delete state.checkins[dateISO];
+    delete state.checkinPlan[dateISO];
+    save();
+  }
+
   function exportJSON() {
     return JSON.stringify(state, null, 2);
   }
@@ -147,6 +159,7 @@
   App.store = {
     defaults: defaults, normalize: normalize, load: load, save: save, get: get,
     isChecked: isChecked, checkedAt: checkedAt, setChecked: setChecked,
+    clearDayCheckins: clearDayCheckins,
     exportJSON: exportJSON, importJSON: importJSON, resetAll: resetAll, uid: uid
   };
 })();

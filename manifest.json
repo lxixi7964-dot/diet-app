@@ -1,7 +1,7 @@
 {
   "name": "饮食训练 · 本地记录",
   "short_name": "饮食训练",
-  "description": "30 天低碳/高碳饮食 + 宿舍训练 + 库存 + 记账，数据只存本机。",
+  "description": "低碳/高碳饮食 + 宿舍训练 + 库存 + 记账，数据只存本机。",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./",

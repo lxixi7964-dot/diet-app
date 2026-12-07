@@ -11,8 +11,14 @@
   // ---- 日期/周期 ----
   function allPlanDates() {
     var arr = [];
-    for (var i = 0; i < C.TOTAL_DAYS; i++) arr.push(U.addDays(C.START_DATE, i));
+    var start = U.planStart(), days = U.planDays();
+    for (var i = 0; i < days; i++) arr.push(U.addDays(start, i));
     return arr;
+  }
+
+  // 有打卡记录的日期。库存扣减按它统计，改计划周期不会漏算历史消耗。
+  function checkinDates() {
+    return Object.keys(st().checkins || {}).filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); });
   }
 
   // 这一天的实际类型：手动调整优先，否则按 3 低 1 高循环。
@@ -30,7 +36,7 @@
     var n = U.dayNumber(dateISO);
     var type = dayType(dateISO);
     var high = type === 'high';
-    var inPlan = n >= 1 && n <= C.TOTAL_DAYS;
+    var inPlan = n >= 1 && n <= U.planDays();
     return {
       iso: dateISO,
       dayNumber: n,
@@ -119,7 +125,7 @@
     if (a && a.date && isFinite(a.qty)) {
       return { date: a.date, at: a.at || 0, qty: a.qty };
     }
-    return { date: U.addDays(C.START_DATE, -1), at: 0, qty: 0 };
+    return { date: U.addDays(U.planStart(), -1), at: 0, qty: 0 };
   }
 
   function purchasedTotal(itemId) {
@@ -144,7 +150,7 @@
   function consumedSince(itemId, a) {
     var today = U.todayISO();
     var sum = 0;
-    allPlanDates().forEach(function (dateISO) {
+    checkinDates().forEach(function (dateISO) {
       if (dateISO < a.date || dateISO > today) return;
       consumptionEntries(dateISO).forEach(function (e) {
         if (e.itemId !== itemId) return;
@@ -178,7 +184,7 @@
   // 旧算法（迁移专用）：initial + manual + 全部购买 − 全部已打卡
   function legacyStock(itemId) {
     var sum = 0;
-    allPlanDates().forEach(function (dateISO) {
+    checkinDates().forEach(function (dateISO) {
       consumptionEntries(dateISO).forEach(function (e) {
         if (e.itemId !== itemId) return;
         if (S.isChecked(dateISO, e.taskId)) sum += e.qty;

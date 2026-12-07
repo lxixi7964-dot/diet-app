@@ -16,11 +16,13 @@
       '<h1 class="day-date">设置</h1><div class="day-sub">目标、提醒与数据管理</div></div></div></div>';
 
     // 基本信息
-    html += '<div class="card">' + UI.sectionTitle('target', '目标与周期', '30 天计划') +
-      '<div class="kv"><span>计划开始</span><b>' + C.START_DATE + '（第 1 天）</b></div>' +
-      '<div class="kv"><span>计划结束</span><b>2027-01-01（第 30 天）</b></div>' +
+    html += '<div class="card">' + UI.sectionTitle('target', '目标与周期', '可自定义') +
+      '<label class="field">开始日期<input type="date" id="plan-start" class="input" value="' + state.startDate + '"></label>' +
+      '<label class="field">计划天数<input type="number" id="plan-days" class="input" min="1" max="365" step="1" value="' + state.totalDays + '"></label>' +
+      '<div class="kv"><span>结束日期</span><b id="plan-end">' + U.planEnd() + '（第 ' + U.planDays() + ' 天）</b></div>' +
+      '<button class="btn btn-primary wide" data-action="save-plan">保存计划周期</button>' +
+      '<div class="fineprint">改开始日期后，3 低 1 高的节奏从新的第 1 天重新算。已打的卡按原餐单保留、库存不变；范围外的旧记录也保留，只是不在日历里显示。</div>' +
       '<label class="field">目标体重（' + unit + '）<input type="number" step="0.1" id="target-input" class="input" placeholder="可选" value="' + targetVal + '"></label>' +
-      '<div class="fineprint">开始日期按 spec 固定，循环 3 低 1 高，不建议改。</div>' +
       '</div>';
 
     // 阈值
@@ -71,6 +73,44 @@
   }
 
   function bind(container) {
+    // 计划周期：开始日期 + 天数
+    var planStartInp = container.querySelector('#plan-start');
+    var planDaysInp = container.querySelector('#plan-days');
+    var planEndEl = container.querySelector('#plan-end');
+
+    function readPlan() {
+      var start = planStartInp ? planStartInp.value : '';
+      var days = planDaysInp ? parseInt(planDaysInp.value, 10) : NaN;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !(days >= 1 && days <= 365)) return null;
+      return { start: start, days: days, end: U.addDays(start, days - 1) };
+    }
+
+    function previewPlan() {
+      var p = readPlan();
+      if (planEndEl) planEndEl.textContent = p ? (p.end + '（第 ' + p.days + ' 天）') : '—';
+    }
+
+    if (planStartInp) planStartInp.addEventListener('input', previewPlan);
+    if (planDaysInp) planDaysInp.addEventListener('input', previewPlan);
+
+    var savePlanBtn = container.querySelector('[data-action="save-plan"]');
+    if (savePlanBtn) savePlanBtn.addEventListener('click', function () {
+      var p = readPlan();
+      if (!p) { UI.toast('请填有效的开始日期和 1–365 天'); return; }
+      var st = S.get();
+      if (p.start === st.startDate && p.days === st.totalDays) { UI.toast('计划没有变化'); return; }
+      UI.confirm('更新计划周期？',
+        '从 ' + p.start + ' 开始，共 ' + p.days + ' 天（到 ' + p.end + '）。3 低 1 高从第 1 天重新算；已有打卡、库存和账本都会保留。',
+        function () {
+          st.startDate = p.start;
+          st.totalDays = p.days;
+          S.save();
+          render(container);
+          if (App.refreshChrome) App.refreshChrome();
+          UI.toast('计划已更新');
+        }, '更新');
+    });
+
     container.querySelectorAll('[data-th]').forEach(function (inp) {
       inp.addEventListener('change', function () {
         var id = inp.getAttribute('data-th');
@@ -163,7 +203,7 @@
     if (!dates.length) { UI.toast('还没有写每日总结'); return; }
 
     var out = ['# 饮食训练 · 每日总结', '',
-      '计划：' + C.START_DATE + ' 至 2027-01-01（' + C.TOTAL_DAYS + ' 天，3 低 1 高）'];
+      '计划：' + U.planStart() + ' 至 ' + U.planEnd() + '（' + U.planDays() + ' 天，3 低 1 高）'];
     dates.forEach(function (d) {
       var meta = D.dayMeta(d);
       var head = '## ' + d + ' ' + meta.weekday;

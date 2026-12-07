@@ -5,8 +5,8 @@
   var App = window.App;
 
   App.config = {
-    START_DATE: '2026-12-03', // 第 1 天
-    TOTAL_DAYS: 30,           // 到 2027-01-01
+    START_DATE: '2026-12-03', // 默认第 1 天（设置页可改，实际值存状态）
+    TOTAL_DAYS: 30,           // 默认天数（设置页可改）
     STORAGE_KEY: 'dietTrainApp.v1',
     APP_NAME: '饮食训练',
 
