@@ -20,14 +20,14 @@
   function defaults() {
     return {
       version: 1,
-      stockModel: 1,          // 1=旧算法（迁移后置 2=盘点锚点）
+      stockModel: 1,          // 默认触发一次迁移；完成后为 3=按日期累计的盘点锚点
       onboarded: false,
       startDate: C.START_DATE,  // 计划第 1 天（可在设置里改）
       totalDays: C.TOTAL_DAYS,  // 计划天数（可在设置里改）
       weightUnit: 'jin',
       targetWeight: '',
       thresholds: defaultThresholds(),
-      stockAnchor: {},        // {itemId: {date, at, qty}} 盘点锚点：那一刻真实库存
+      stockAnchor: {},        // {itemId: {date, qty}} 盘点锚点：某天开始时的真实库存
       initialStock: defaultStock(),   // 旧字段，仅迁移用，不再参与计算
       manualDelta: defaultStock(),    // 旧字段，仅迁移用，不再参与计算
       checkins: {},           // {date: {taskId: 时间戳}} 打卡

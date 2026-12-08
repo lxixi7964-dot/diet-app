@@ -148,7 +148,7 @@
             (t.kcal ? '<span class="kcal">' + t.kcal + ' kcal</span>' : '') + '</div>' +
           '<div class="task-amt">' + U.esc(t.amount) + '</div>' +
           (cost > 0 ? '<div class="task-cost">约 ' + U.money(cost) + '</div>' : '') +
-          (t.proteinScoop ? '<div class="task-note">一天只扣 1 勺（与练后是同一勺）</div>' : '') +
+          (t.proteinScoop ? '<div class="task-note">一天只扣 1 勺蛋白粉 + 1 份肌酸（与练后是同一份）</div>' : '') +
           (inherited ? '<div class="task-note">按原' + (row.plan === 'high' ? '高碳' : '低碳') + '日餐单记录，已吃不重复扣</div>' : '') +
         '</div>' +
       '</label>';

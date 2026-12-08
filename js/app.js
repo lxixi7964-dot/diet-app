@@ -100,16 +100,15 @@
       actions: [
         { label: '取消' },
         { label: '保存库存', primary: true, onClick: function (root) {
-            var at = Date.now(), today = U.todayISO();
             C.itemsOrder.forEach(function (id) {
               if (C.items[id].disabled || C.items[id].trackStock === false) return;
               var inp = root.querySelector('[data-stock="' + id + '"]');
               if (!inp) return;
               var v = parseFloat(inp.value);
               if (isNaN(v)) return;
-              state.stockAnchor[id] = { date: today, at: at, qty: U.round2(Math.max(0, v)) };
+              D.setAnchor(id, Math.max(0, v));
             });
-            state.stockModel = 2;
+            state.stockModel = 3;
             state.onboarded = true;
             S.save();
             UI.toast('库存已保存');

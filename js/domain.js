@@ -117,15 +117,14 @@
     return out;
   }
 
-  // ---- 库存（盘点锚点模型）----
-  // stock = 锚点数量 + 锚点之后的购买 − 锚点之后（到昨天为止）的已打卡消耗。
-  // 锚点是用户确认过的真实余量，之后改/删账本记录不会把历史算崩。
+  // ---- 库存（盘点锚点模型 · 按日期累计）----
+  // 锚点 = 某天「开始时」的真实库存（只记日期，不记时刻）。
+  // 库存 = 锚点数量 + 锚点当天起的购买 − 锚点当天起（到昨天/今天）的已打卡消耗。
+  // 全部按日期累计，所以同一先打卡、后盘点、来回取消勾选都不会错扣或漏扣。
   function anchorOf(itemId) {
     var a = st().stockAnchor[itemId];
-    if (a && a.date && isFinite(a.qty)) {
-      return { date: a.date, at: a.at || 0, qty: a.qty };
-    }
-    return { date: U.addDays(U.planStart(), -1), at: 0, qty: 0 };
+    if (a && a.date && isFinite(a.qty)) return { date: a.date, qty: a.qty };
+    return { date: U.addDays(U.planStart(), -1), qty: 0 };
   }
 
   function purchasedTotal(itemId) {
@@ -136,13 +135,30 @@
     return sum;
   }
 
+  // 某一天记入的购买量（按购买日期，含当天）
+  function purchasedOn(itemId, dateISO) {
+    var sum = 0;
+    st().purchases.forEach(function (p) {
+      if (p.itemId === itemId && String(p.date) === dateISO) sum += (p.baseQty || 0);
+    });
+    return sum;
+  }
+
+  // 某一天已打卡吃掉的量（含当天，不论打卡时刻）
+  function consumedOn(itemId, dateISO) {
+    var sum = 0;
+    consumptionEntries(dateISO).forEach(function (e) {
+      if (e.itemId === itemId && S.isChecked(dateISO, e.taskId)) sum += e.qty;
+    });
+    return sum;
+  }
+
   function purchasesSince(itemId, a) {
     var sum = 0;
     st().purchases.forEach(function (p) {
       if (p.itemId !== itemId) return;
-      var d = String(p.date);
-      if (d > a.date) sum += (p.baseQty || 0);
-      else if (d === a.date && (p.createdAt || 0) >= a.at) sum += (p.baseQty || 0);
+      var d = String(p.date || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= a.date) sum += (p.baseQty || 0);
     });
     return sum;
   }
@@ -153,11 +169,7 @@
     checkinDates().forEach(function (dateISO) {
       if (dateISO < a.date || dateISO > today) return;
       consumptionEntries(dateISO).forEach(function (e) {
-        if (e.itemId !== itemId) return;
-        if (!S.isChecked(dateISO, e.taskId)) return;
-        // 锚点当天只算"盘点之后"才打的卡
-        if (dateISO === a.date && !(S.checkedAt(dateISO, e.taskId) >= a.at)) return;
-        sum += e.qty;
+        if (e.itemId === itemId && S.isChecked(dateISO, e.taskId)) sum += e.qty;
       });
     });
     return sum;
@@ -172,12 +184,12 @@
   function stockShown(itemId) { return Math.max(0, U.round2(stockOf(itemId))); }
   function stockOver(itemId) { return Math.max(0, U.round2(-stockOf(itemId))); }
 
-  function setAnchor(itemId, qty, dateISO, atMs) {
-    st().stockAnchor[itemId] = {
-      date: dateISO || U.todayISO(),
-      at: atMs || Date.now(),
-      qty: U.round2(Math.max(0, qty))
-    };
+  // 校准：qtyCurrent 是「此刻」的真实余量；内部换算成「今天开始时」的锚点基数，
+  // 这样今天已打卡的消耗仍会照常扣、已记的购买仍会照常加，来回取消也能正确回滚。
+  function setAnchor(itemId, qtyCurrent, dateISO) {
+    var d = dateISO || U.todayISO();
+    var base = (qtyCurrent || 0) - purchasedOn(itemId, d) + consumedOn(itemId, d);
+    st().stockAnchor[itemId] = { date: d, qty: U.round2(base) };
     S.save();
   }
 
@@ -186,29 +198,53 @@
     var sum = 0;
     checkinDates().forEach(function (dateISO) {
       consumptionEntries(dateISO).forEach(function (e) {
-        if (e.itemId !== itemId) return;
-        if (S.isChecked(dateISO, e.taskId)) sum += e.qty;
+        if (e.itemId === itemId && S.isChecked(dateISO, e.taskId)) sum += e.qty;
       });
     });
     var s = st();
     return (s.initialStock[itemId] || 0) + (s.manualDelta[itemId] || 0) + purchasedTotal(itemId) - sum;
   }
 
-  // 首次加载或升级时把旧库存折算成今天的盘点锚点（负数按 0）。返回是否发生了有数据的迁移。
+  // v2（带时刻）算法，仅用于从 stockModel=2 升级到 3 时读取当时的余量。
+  function stockV2(itemId) {
+    var a = st().stockAnchor[itemId];
+    if (!(a && a.date && isFinite(a.qty))) return legacyStock(itemId);
+    var at = a.at || 0, today = U.todayISO(), sum = a.qty;
+    st().purchases.forEach(function (p) {
+      if (p.itemId !== itemId) return;
+      var d = String(p.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      if (d > a.date || (d === a.date && (p.createdAt || 0) >= at)) sum += (p.baseQty || 0);
+    });
+    checkinDates().forEach(function (dateISO) {
+      if (dateISO < a.date || dateISO > today) return;
+      consumptionEntries(dateISO).forEach(function (e) {
+        if (e.itemId !== itemId) return;
+        if (!S.isChecked(dateISO, e.taskId)) return;
+        if (dateISO === a.date && !(S.checkedAt(dateISO, e.taskId) >= at)) return;
+        sum -= e.qty;
+      });
+    });
+    return sum;
+  }
+
+  // 首次加载或升级时把旧库存折算成「今天开始」的盘点锚点。返回是否发生了有数据的迁移。
   function ensureStockMigration() {
     var s = st();
-    if (s.stockModel === 2) return false;
+    if (s.stockModel === 3) return false;
     var hadData = !!s.onboarded || (s.purchases && s.purchases.length > 0) ||
       Object.keys(s.checkins || {}).length > 0;
     var today = U.todayISO();
-    var at = Date.now();
     C.itemsOrder.forEach(function (id) {
       var item = C.items[id];
       if (item.disabled || item.trackStock === false) return;
-      var legacy = legacyStock(id);
-      s.stockAnchor[id] = { date: today, at: at, qty: legacy > 0 ? U.round2(legacy) : 0 };
+      // 旧模型算出的「此刻」余量
+      var current = (s.stockModel === 2) ? stockV2(id) : legacyStock(id);
+      // 换算成「今天开始时」的基数：把今天的购买加回去、今天的已打卡消耗扣回来
+      var base = current - purchasedOn(id, today) + consumedOn(id, today);
+      s.stockAnchor[id] = { date: today, qty: U.round2(base) };
     });
-    s.stockModel = 2;
+    s.stockModel = 3;
     S.save();
     return hadData;
   }
