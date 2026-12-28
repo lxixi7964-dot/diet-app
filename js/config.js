@@ -5,9 +5,9 @@
   var App = window.App;
 
   App.config = {
-    START_DATE: '2026-12-03', // 默认第 1 天（设置页可改，实际值存状态）
+    START_DATE: '2026-12-28', // 2026-12-28 重新启用：第 1 天（设置页可改，实际值存状态）
     TOTAL_DAYS: 30,           // 默认天数（设置页可改）
-    STORAGE_KEY: 'dietTrainApp.v1',
+    STORAGE_KEY: 'dietTrainApp.v2', // v2：2026-12-28 清空旧数据从零开始，旧 v1 数据不再读取
     APP_NAME: '饮食训练',
 
     // 物品定义。factor：采购单位换算成基础单位的倍数（米饭 1 斤 = 10 两）

@@ -1,5 +1,5 @@
 /* sw.js — 离线缓存（首次联网打开后可用） */
-var CACHE = 'diet-app-v9-recipe-stock-v3';
+var CACHE = 'diet-app-v10-restart-20261228';
 var ASSETS = [
   './',
   './index.html',
