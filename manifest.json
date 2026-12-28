@@ -1,17 +1,19 @@
 {
-  "name": "饮食训练 · 本地记录",
-  "short_name": "饮食训练",
-  "description": "低碳/高碳饮食 + 宿舍训练 + 库存 + 记账，数据只存本机。",
+  "id": "./",
+  "name": "Daily Rhythm · 个人成长管理",
+  "short_name": "Daily Rhythm",
+  "description": "在本机安排日程与学习，记录健康、收支与复盘。",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#f2f2f7",
-  "theme_color": "#f2f2f7",
+  "background_color": "#eaf4fb",
+  "theme_color": "#eaf4fb",
   "icons": [
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

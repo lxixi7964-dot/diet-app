@@ -1,156 +1,196 @@
-/* app.js — 路由、底部 Tab、顶栏、首次引导、Service Worker */
-(function () {
+/* 整个应用共用一个本地日历日期。旧版 #day/日期 仍直达该日健康页。 */
+(function (A) {
   'use strict';
-  var App = window.App;
-  var C = App.config, U = App.utils, S = App.store, D = App.domain, UI = App.ui;
+  const { config: C, store: S, utils: U, ui: UI } = A;
+  const pages = { today: '今日', study: '学习', health: '健康', ledger: '账本', review: '复盘' };
+  const titles = { ...pages, settings: '设置', calendar: '日历', inventory: '库存', syllabus: '学习模板' };
+  const el = id => document.getElementById(id);
+  const system = window.matchMedia('(prefers-color-scheme: dark)');
+  let previous = {}, installPrompt, midnightTimer, ready = false, waiting = false, swFailed = false;
 
-  var TABS = [
-    { id: 'today', label: '今日' },
-    { id: 'calendar', label: '日历' },
-    { id: 'inventory', label: '库存' },
-    { id: 'ledger', label: '账本' },
-    { id: 'settings', label: '设置' }
-  ];
-
-  function el(id) { return document.getElementById(id); }
-
-  function buildTabbar() {
-    var nav = el('tabbar');
-    nav.innerHTML = TABS.map(function (t) {
-      return '<button class="tab" data-tab="' + t.id + '" aria-label="' + t.label + '">' +
-        '<span class="tab-ic">' + UI.icon(t.id) + '</span>' +
-        '<span class="tab-lb">' + t.label + '</span></button>';
-    }).join('');
-    nav.querySelectorAll('[data-tab]').forEach(function (b) {
-      b.addEventListener('click', function () { location.hash = '#' + b.getAttribute('data-tab'); });
-    });
+  function route() {
+    const [slug, value] = location.hash.slice(1).split('/');
+    const name = slug === 'day' ? 'health' : slug;
+    const page = Object.hasOwn(titles, name) ? name : 'today';
+    return { page, date: U.validDate(value) ? value : U.todayISO() };
   }
 
-  function renderTopbar() {
-    var tb = el('topbar');
-    var low = D.lowStockItems();
-    tb.innerHTML =
-      '<div class="topbar-inner">' +
-        '<div class="brand"><span class="brand-mark">' + UI.icon('logo') + '</span><span class="brand-name">饮食训练</span></div>' +
-        (low.length
-          ? '<button class="buy-chip" data-goto-buy aria-label="去库存页补货，共 ' + low.length + ' 项"><span class="status-dot"></span>待补货 ' + low.length + ' 项</button>'
-          : '<span class="privacy-mini">' + UI.icon('shield') + '本地已保存</span>') +
-      '</div>';
-    var b = tb.querySelector('[data-goto-buy]');
-    if (b) b.addEventListener('click', function () { location.hash = '#inventory'; });
+  function go(page, date) {
+    if (!U.validDate(date)) throw Error('日期超出支持范围。');
+    const hash = UI.to(page, date);
+    if (location.hash === hash) render(true);
+    else location.hash = hash;
   }
 
-  function setActiveTab(tabId) {
-    document.querySelectorAll('#tabbar [data-tab]').forEach(function (b) {
-      var active = b.getAttribute('data-tab') === tabId;
-      b.classList.toggle('active', active);
-      b.setAttribute('aria-current', active ? 'page' : 'false');
-    });
+  function theme() {
+    const preference = S.get().theme;
+    const dark = preference === 'dark' || (preference === 'auto' && system.matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name=theme-color]').content = dark ? '#102131' : '#eaf4fb';
+    return dark;
   }
 
-  function parseHash() {
-    var h = (location.hash || '#today').replace(/^#/, '');
-    if (h.indexOf('day/') === 0) return { route: 'day', date: h.slice(4) };
-    if (['today', 'calendar', 'inventory', 'ledger', 'settings'].indexOf(h) === -1) return { route: 'today' };
-    return { route: h };
+  function chrome(page, d, locked) {
+    const dark = theme();
+    const active = ({ inventory: 'health', syllabus: 'study', calendar: 'today' })[page] || page;
+    el('topbar').innerHTML = `<div class="brand">
+      <span class="brand-icon">${UI.icon('logo')}</span>
+      <span>Daily Rhythm</span><small>个人成长管理</small></div>
+      ${locked ? '' : `<div class="top-actions">
+        ${UI.link('calendar', d, '打开日历', 'calendar', 'only glass')}
+        ${UI.button('toggle-theme', dark ? '切换浅色' : '切换深色', dark ? 'sun' : 'moon', 'only glass')}
+        ${UI.link('settings', d, '设置', 'settings', 'only glass')}
+      </div>`}`;
+    el('tabbar').hidden = locked;
+    el('tabbar').innerHTML = locked ? '' : Object.entries(pages).map(([key, title]) =>
+      `<a class="tab" href="${UI.to(key, key === 'today' && page === 'today' ? U.todayISO() : d)}" ${active === key ? 'aria-current="page"' : ''}>
+        ${UI.icon(key)}<span>${title}</span></a>`).join('');
   }
 
-  function render() {
-    var r = parseHash();
-    document.body.setAttribute('data-route', r.route);
-    var view = el('view');
-    if (r.route === 'today') {
-      App.views.day.render(view, U.todayISO(), {});
-      setActiveTab('today');
-    } else if (r.route === 'day') {
-      App.views.day.render(view, r.date, { showBack: true, onBack: function () { location.hash = '#calendar'; } });
-      setActiveTab('calendar');
-    } else if (r.route === 'calendar') {
-      App.views.calendar.render(view); setActiveTab('calendar');
-    } else if (r.route === 'inventory') {
-      App.views.inventory.render(view); setActiveTab('inventory');
-    } else if (r.route === 'ledger') {
-      App.views.ledger.render(view); setActiveTab('ledger');
-    } else if (r.route === 'settings') {
-      App.views.settings.render(view); setActiveTab('settings');
+  const focusKey = node => !node || !node.dataset ? '' :
+    [node.tagName, node.getAttribute('href'), node.getAttribute('aria-label'), JSON.stringify(node.dataset)].join('|');
+  let trigger;
+  function restoreFocus(key) {
+    if (!key) return;
+    const match = Array.from(document.querySelectorAll('#view button, #view a, #topbar button, #view summary'))
+      .find(b => focusKey(b) === key);
+    if (match) match.focus({ preventScroll: true });
+  }
+
+  function render(navigate = false) {
+    const { page, date } = route(), view = el('view');
+    if (navigate) {
+      trigger = '';
+      UI.close();
+      if (previous.page !== page && page === 'review') A.views.review.reset();
     }
-    window.scrollTo(0, 0);
-  }
-
-  App.goDay = function (iso) { location.hash = '#day/' + iso; };
-  App.refreshChrome = renderTopbar;
-
-  function startStockSetup(cb) {
-    var state = S.get();
-    var rows = C.itemsOrder.filter(function (id) {
-      return !C.items[id].disabled && C.items[id].trackStock !== false;
-    }).map(function (id) {
-      var item = C.items[id];
-      return '<div class="setup-row">' +
-        '<label>' + (item.emoji || '') + ' ' + U.esc(item.name) +
-          ' <span class="muted small">(' + item.unit + ')</span></label>' +
-        '<input type="number" step="any" min="0" class="input" data-stock="' + id + '" value="' + U.num(D.stockShown(id)) + '"></div>';
-    }).join('');
-
-    UI.openModal({
-      title: '录入当前库存',
-      body: '<p class="muted small">填每样现在还剩多少，不精确没关系，之后打勾会自动扣；没有的填 0。</p>' +
-        '<div class="setup-list">' + rows + '</div>',
-      dismissible: false,
-      actions: [
-        { label: '取消' },
-        { label: '保存库存', primary: true, onClick: function (root) {
-            C.itemsOrder.forEach(function (id) {
-              if (C.items[id].disabled || C.items[id].trackStock === false) return;
-              var inp = root.querySelector('[data-stock="' + id + '"]');
-              if (!inp) return;
-              var v = parseFloat(inp.value);
-              if (isNaN(v)) return;
-              D.setAnchor(id, Math.max(0, v));
-            });
-            state.stockModel = 3;
-            state.onboarded = true;
-            S.save();
-            UI.toast('库存已保存');
-            renderTopbar();
-            render();
-            if (cb) cb();
-          } }
-      ]
-    });
-  }
-  App.startStockSetup = startStockSetup;
-
-  function maybeOnboard() {
-    if (S.get().onboarded) return;
-    UI.openModal({
-      title: '欢迎使用饮食训练',
-      body: '<p class="muted">这是一个只存在你手机本地的饮食 + 训练记录 App。<br>先花 1 分钟录入现在的库存，之后每天打勾会自动扣库存。</p>' +
-        '<p class="muted small">数据不上传、不登录。记得别清浏览器数据，定期在设置里导出备份。</p>',
-      dismissible: false,
-      actions: [
-        { label: '稍后再说', onClick: function () { S.get().onboarded = true; S.save(); } },
-        { label: '录入库存', primary: true, onClick: function () { startStockSetup(function () {}); } }
-      ]
-    });
-  }
-
-  document.addEventListener('DOMContentLoaded', function () {
-    S.load();
-    var stockMigrated = D.ensureStockMigration();
-    buildTabbar();
-    renderTopbar();
-    render();
-    maybeOnboard();
-    if (stockMigrated) {
-      setTimeout(function () { UI.toast('库存算法已升级，建议逐项点「改」核对一次余量'); }, 900);
+    const focus = navigate ? '' : focusKey(document.activeElement);
+    const open = new Map();
+    if (!navigate) for (const node of view.querySelectorAll('details[data-state]')) open.set(node.dataset.state, node.open);
+    previous = { page, date };
+    const locked = !!(S.status().pending || S.status().error);
+    document.body.dataset.route = locked ? 'recovery' : page;
+    document.title = titles[page] + ' · ' + C.APP_NAME;
+    chrome(page, date, locked);
+    el('notice').hidden = true;
+    view.innerHTML = locked ? A.views.settings.recovery() : A.views[page].render(date);
+    for (const node of view.querySelectorAll('details[data-state]')) {
+      if (open.has(node.dataset.state)) node.open = open.get(node.dataset.state);
     }
-    window.addEventListener('hashchange', render);
+    if (navigate) {
+      window.scrollTo(0, 0);
+      view.focus({ preventScroll: true });
+      view.getAnimations?.().forEach(animation => animation.cancel());
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        view.animate?.([{ opacity: .75, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 155, easing: 'ease-out' });
+      }
+    } else if (!el('sheet').open) restoreFocus(focus);
+  }
+
+  function onClick(event) {
+    const skip = event.target.closest('.skip');
+    if (skip) { event.preventDefault(); el('view').focus(); return; }
+    const b = event.target.closest('[data-act]');
+    if (!b) {
+      const link = event.target.closest('a');
+      if (link && link.hash === location.hash) { UI.close(); window.scrollTo(0, 0); }
+      return;
+    }
+    if (!el('sheet').open) trigger = focusKey(b);
+    const run = A.actions[b.dataset.act];
+    if (!run) return;
+    try {
+      const result = run(b, previous.date);
+      if (result?.catch) result.catch(UI.problem);
+    } catch (err) { UI.problem(err); }
+  }
+
+  function offlineStatus() {
+    if (!('serviceWorker' in navigator) || swFailed) return '暂时无法启用离线缓存，请检查 HTTPS 或重新联网。';
+    if (waiting) return '更新已就绪。关闭此应用的所有窗口后重新打开即可切换。';
+    return ready ? '已缓存本版本，可以离线打开。' : '正在准备离线缓存…';
+  }
+  function updateStatus() {
+    const label = el('offline-state');
+    if (label) label.textContent = offlineStatus();
+  }
+  async function register() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      const changed = () => {
+        waiting = !!reg.waiting;
+        updateStatus();
+      };
+      const watch = () => reg.installing?.addEventListener('statechange', () => {
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          UI.toast('更新已下载，关闭全部应用窗口后重新打开即可使用');
+        }
+        changed();
+      });
+      reg.addEventListener('updatefound', watch);
+      watch();
+      changed();
+      await navigator.serviceWorker.ready;
+      ready = true;
+      changed();
+    } catch { swFailed = true; updateStatus(); }
+  }
+  function updateDay() {
+    clearTimeout(midnightTimer);
+    const now = new Date();
+    if (!el('sheet').open && previous.date !== route().date) render(true);
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    midnightTimer = setTimeout(updateDay, next - now + 250);
+  }
+
+  Object.assign(A.actions, {
+    close: UI.close,
+    theme: b => UI.commit(s => { s.theme = b.dataset.value; }, '已更新外观'),
+    'toggle-theme': () => UI.commit(s => { s.theme = theme() ? 'light' : 'dark'; }, ''),
+    now: () => go(route().page, U.todayISO()),
+    shift: (b, d) => go(route().page, U.addDays(d, +b.dataset.n)),
+    'choose-date'(_, d) {
+      UI.form({ title: '前往日期', body: UI.field('date', '选择日期', d, 'date', 'required') +
+        UI.link('calendar', d, '打开月历', 'calendar', 'text wide'),
+        submit: '前往', save(f) { go(route().page, f.date); } });
+    },
+    async install() {
+      if (!installPrompt) return;
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      render();
+    }
   });
-
-  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+  Object.assign(A, { route, go, redraw: () => render(false), offlineStatus, canInstall: () => !!installPrompt });
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    installPrompt = event;
+    if (previous.page === 'settings') render();
+  });
+  window.addEventListener('appinstalled', () => { installPrompt = null; UI.toast('已安装 Daily Rhythm'); });
+  document.addEventListener('DOMContentLoaded', () => {
+    S.load();
+    document.addEventListener('click', onClick);
+    el('sheet').addEventListener('close', () => {
+      if (el('sheet').open) return;
+      document.body.classList.remove('locked');
+      restoreFocus(trigger);
+      trigger = '';
+      updateDay();
     });
-  }
-})();
+    window.addEventListener('hashchange', () => render(true));
+    window.addEventListener('storage', e => {
+      if ((e.key == null || e.key === C.STORAGE_KEY) && S.status().original !== e.newValue) {
+        UI.problem(Error('另一个页面已经更新记录，请刷新此页后继续。'));
+      }
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) updateDay(); });
+    system.addEventListener?.('change', () => { if (S.get().theme === 'auto') render(); });
+    render();
+    updateDay();
+    register();
+  });
+})(window.App);

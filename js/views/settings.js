@@ -1,233 +1,260 @@
-/* views/settings.js — 开始日期、目标、阈值、导出/导入、清空、隐私 */
-(function () {
+/* 本地偏好、模式范围、可编辑模板与可回退备份。 */
+(function (A) {
   'use strict';
-  var App = window.App;
-  var C = App.config, U = App.utils, S = App.store, D = App.domain, UI = App.ui;
+  const { config: C, utils: U, store: S, ui: UI, templates: T, insights: I } = A;
+  const { button, icon, link, heading, select, segment, number, field, form, commit, download } = UI;
+  const { esc } = U;
+  let editingMode = 'school';
+  const today = U.todayISO;
+  const backupName = name => 'daily-rhythm-' + name + '-' + today() + '.json';
+  const weekdayNames = [1, 2, 3, 4, 5, 6, 0];
 
-  function render(container) {
-    var state = S.get();
-    var unit = state.weightUnit === 'kg' ? 'kg' : '斤';
-    var targetVal = '';
-    if (state.targetWeight != null && state.targetWeight !== '' && isFinite(state.targetWeight)) {
-      targetVal = unit === 'kg' ? U.round2(state.targetWeight / 2) : U.round2(state.targetWeight);
-    }
-
-    var html = '<div class="day-head compact"><div class="day-top"><div class="day-title-group">' +
-      '<h1 class="day-date">设置</h1><div class="day-sub">目标、提醒与数据管理</div></div></div></div>';
-
-    // 基本信息
-    html += '<div class="card">' + UI.sectionTitle('target', '目标与周期', '可自定义') +
-      '<label class="field">开始日期<input type="date" id="plan-start" class="input" value="' + state.startDate + '"></label>' +
-      '<label class="field">计划天数<input type="number" id="plan-days" class="input" min="1" max="365" step="1" value="' + state.totalDays + '"></label>' +
-      '<div class="kv"><span>结束日期</span><b id="plan-end">' + U.planEnd() + '（第 ' + U.planDays() + ' 天）</b></div>' +
-      '<button class="btn btn-primary wide" data-action="save-plan">保存计划周期</button>' +
-      '<div class="fineprint">改开始日期后，3 低 1 高的节奏从新的第 1 天重新算。已打的卡按原餐单保留、库存不变；范围外的旧记录也保留，只是不在日历里显示。</div>' +
-      '<label class="field">目标体重（' + unit + '）<input type="number" step="0.1" id="target-input" class="input" placeholder="可选" value="' + targetVal + '"></label>' +
-      '</div>';
-
-    // 阈值
-    html += '<div class="card">' + UI.sectionTitle('bell', '提醒阈值', '低库存自动提醒') + '<div class="fineprint">剩到该数量就红色提醒并进待买清单。</div>';
-    C.itemsOrder.forEach(function (id) {
-      var item = C.items[id];
-      if (item.disabled || item.trackStock === false) return;
-      var th = state.thresholds[id];
-      if (th == null) th = item.threshold;
-      html += '<div class="threshold-row"><span>' + (item.emoji || '') + ' ' + U.esc(item.name) + '</span>' +
-        '<input type="number" step="any" class="input tiny" data-th="' + id + '" value="' + th + '"> ' + item.unit + '</div>';
+  function scheduleSettings(s, d) {
+    const ranges = s.ranges.map(r =>
+      `<div class="split item"><div><b>${T.modes[r.mode]}模式</b><small>${r.from} 至 ${r.to}</small></div>
+        ${button('edit-range', '编辑' + T.modes[r.mode] + '日期范围', 'edit', 'only plain', { id: r.id })}</div>`);
+    const rows = s.templates[editingMode].map(row => {
+      const days = row.days?.length ? row.days.map(v => C.WEEKDAY_CN[v]).join(' ') : '每天';
+      const repeat = row.slot === 'pte' ? '按学习模板安排' : days;
+      return `<div class="split item">
+        <div><b>${esc(row.title)}</b><small>${esc(row.time || '随时')} · ${row.minutes ? row.minutes + ' 分钟 · ' : ''}
+          ${repeat}${row.track ? ' · ' + T.tracks[row.track] : ''}</small></div>
+        ${button('edit-template', '编辑' + row.title, 'edit', 'only plain', { id: row.id })}</div>`;
     });
-    html += '</div>';
-
-    // 库存
-    html += '<div class="card">' + UI.sectionTitle('inventory', '初始库存', '校准当前余量') +
-      '<button class="btn btn-ghost wide" data-action="reinit-stock">重新录入当前各物品数量</button>' +
-      '<div class="fineprint">已买到的也可以直接在账本记购买，会自动加库存。</div>' +
-      '</div>';
-
-    // 备份
-    html += '<div class="card">' + UI.sectionTitle('backup', '备份与恢复', '数据由你掌握') +
-      '<button class="btn btn-primary wide" data-action="export">导出备份（JSON 文件）</button>' +
-      '<div class="fineprint">换手机 / 重装浏览器前先导出，存网盘或微信收藏。清浏览器数据会丢记录。</div>' +
-      '<label class="btn btn-ghost wide file-btn">导入恢复（选择备份文件）' +
-        '<input type="file" accept="application/json,.json" id="import-file" hidden>' +
-      '</label>' +
-      '<button class="btn btn-danger wide" data-action="reset">清空全部数据</button>' +
-      '</div>';
-
-    // 每日总结导出
-    html += '<div class="card">' + UI.sectionTitle('note', '每日总结', '导出给智能体分析') +
-      '<button class="btn btn-primary wide" data-action="export-journal">导出总结（Markdown）</button>' +
-      '<div class="fineprint">按日期整理你写的总结，附上当天体重和完成度，生成 .md 文件，可直接发给智能体查看分析。</div>' +
-      '</div>';
-
-    // 隐私
-    html += '<div class="card privacy-card">' + UI.sectionTitle('privacy', '隐私与安全', '仅存储于此设备') +
-      '<div class="muted small">· 不登录、不联网上传、无统计埋点。<br>' +
-      '· 记录只存在这台手机的浏览器本地。<br>' +
-      '· 别点浏览器「清除浏览数据」，否则记录会丢失。<br>' +
-      '· 定期导出备份最稳妥。</div>' +
-      '</div>' +
-      '<div class="center muted small">饮食训练 · 本地版 v1</div>';
-
-    container.innerHTML = html;
-    bind(container);
+    return `<section class="panel">
+        ${heading('calendar', '模式与日期', button('add-range', '加范围', 'add', 'text mini'))}
+        <p class="hint">默认模式</p>
+        ${segment('默认模式', T.modes, s.baseMode, 'base-mode')}
+        ${ranges.join('') || '<p class="hint">尚未设置日期范围。</p>'}
+        <p class="hint">范围含首尾两天。单日调整优先，重叠时列表中靠后的范围优先。已编辑过的日程保留快照。</p>
+        ${button('mode', '调整 ' + U.md(d) + ' 的模式', 'edit', 'soft wide')}
+      </section>
+      <section class="panel">
+        ${heading('clock', '日程模板', button('add-template', '加日程', 'add', 'text mini'))}
+        ${segment('编辑模式模板', T.modes, editingMode, 'choose-template')}
+        ${rows.join('') || UI.empty('free', '自由安排', '可以留白，也可以加上固定的日程。')}
+        <p class="hint">模板仅用于生成未编辑的日程，前三项默认列为重点。任何一天都可跳过、延期或单独修改。</p>
+        ${link('syllabus', d, '编辑 35 天学习模板', 'study', 'soft wide')}
+      </section>`;
   }
 
-  function bind(container) {
-    // 计划周期：开始日期 + 天数
-    var planStartInp = container.querySelector('#plan-start');
-    var planDaysInp = container.querySelector('#plan-days');
-    var planEndEl = container.querySelector('#plan-end');
-
-    function readPlan() {
-      var start = planStartInp ? planStartInp.value : '';
-      var days = planDaysInp ? parseInt(planDaysInp.value, 10) : NaN;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !(days >= 1 && days <= 365)) return null;
-      return { start: start, days: days, end: U.addDays(start, days - 1) };
-    }
-
-    function previewPlan() {
-      var p = readPlan();
-      if (planEndEl) planEndEl.textContent = p ? (p.end + '（第 ' + p.days + ' 天）') : '—';
-    }
-
-    if (planStartInp) planStartInp.addEventListener('input', previewPlan);
-    if (planDaysInp) planDaysInp.addEventListener('input', previewPlan);
-
-    var savePlanBtn = container.querySelector('[data-action="save-plan"]');
-    if (savePlanBtn) savePlanBtn.addEventListener('click', function () {
-      var p = readPlan();
-      if (!p) { UI.toast('请填有效的开始日期和 1–365 天'); return; }
-      var st = S.get();
-      if (p.start === st.startDate && p.days === st.totalDays) { UI.toast('计划没有变化'); return; }
-      UI.confirm('更新计划周期？',
-        '从 ' + p.start + ' 开始，共 ' + p.days + ' 天（到 ' + p.end + '）。3 低 1 高从第 1 天重新算；已有打卡、库存和账本都会保留。',
-        function () {
-          st.startDate = p.start;
-          st.totalDays = p.days;
-          S.save();
-          render(container);
-          if (App.refreshChrome) App.refreshChrome();
-          UI.toast('计划已更新');
-        }, '更新');
-    });
-
-    container.querySelectorAll('[data-th]').forEach(function (inp) {
-      inp.addEventListener('change', function () {
-        var id = inp.getAttribute('data-th');
-        var v = parseFloat(inp.value);
-        if (isNaN(v) || v < 0) { UI.toast('阈值无效'); inp.value = S.get().thresholds[id]; return; }
-        S.get().thresholds[id] = v;
-        S.save();
-        if (App.refreshChrome) App.refreshChrome();
-      });
-    });
-
-    var target = container.querySelector('#target-input');
-    if (target) target.addEventListener('change', function () {
-      var v = parseFloat(target.value);
-      if (isNaN(v)) { S.get().targetWeight = ''; S.save(); return; }
-      var unit = S.get().weightUnit;
-      S.get().targetWeight = U.round2(unit === 'kg' ? v * 2 : v);
-      S.save();
-    });
-
-    var reinit = container.querySelector('[data-action="reinit-stock"]');
-    if (reinit) reinit.addEventListener('click', function () {
-      if (App.startStockSetup) App.startStockSetup(function () { if (App.refreshChrome) App.refreshChrome(); });
-    });
-
-    var exp = container.querySelector('[data-action="export"]');
-    if (exp) exp.addEventListener('click', doExport);
-
-    var expJournal = container.querySelector('[data-action="export-journal"]');
-    if (expJournal) expJournal.addEventListener('click', doExportJournal);
-
-    var imp = container.querySelector('#import-file');
-    if (imp) imp.addEventListener('change', function (e) {
-      var file = e.target.files && e.target.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var res = S.importJSON(reader.result);
-        if (res.ok) {
-          UI.toast('导入成功，正在刷新');
-          setTimeout(function () { location.reload(); }, 600);
-        } else {
-          UI.openModal({ title: '导入失败', body: '<p class="muted">' + U.esc(res.error) + '</p>', actions: [{ label: '知道了', primary: true }] });
-        }
-      };
-      reader.readAsText(file);
-    });
-
-    var reset = container.querySelector('[data-action="reset"]');
-    if (reset) reset.addEventListener('click', function () {
-      UI.confirm('清空全部数据？', '这会把打卡、库存、账本、体重全部删除，且无法恢复（除非你已导出备份）。', function () {
-        S.resetAll();
-        UI.toast('已清空，正在刷新');
-        setTimeout(function () { location.reload(); }, 500);
-      }, '清空');
-    });
-  }
-
-  function downloadText(text, filename, mime) {
+  function backupLinks() {
+    let html = '';
     try {
-      var blob = new Blob([text], { type: mime || 'text/plain' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function doExport() {
-    if (downloadText(S.exportJSON(), 'diet-backup-' + U.todayISO() + '.json', 'application/json')) {
-      UI.toast('已导出，请保存到网盘');
-    } else {
-      UI.toast('导出失败，可换浏览器试试');
-    }
-  }
-
-  function doExportJournal() {
-    var state = S.get();
-    var journals = state.journals || {};
-    var dates = Object.keys(journals).filter(function (d) {
-      return String(journals[d] || '').trim();
-    }).sort();
-    if (!dates.length) { UI.toast('还没有写每日总结'); return; }
-
-    var out = ['# 饮食训练 · 每日总结', '',
-      '计划：' + U.planStart() + ' 至 ' + U.planEnd() + '（' + U.planDays() + ' 天，3 低 1 高）'];
-    dates.forEach(function (d) {
-      var meta = D.dayMeta(d);
-      var head = '## ' + d + ' ' + meta.weekday;
-      if (meta.inPlan) {
-        head += ' · ' + meta.typeLabel + ' · 完成 ' + Math.round(D.completionOf(d).ratio * 100) + '%';
+      for (const [key, name] of [['upgrade', '升级前原件'], ['import', '上次替换前的备份']]) {
+        if (S.backup(key) !== null) {
+          html += button('download-old', '下载' + name, 'backup', 'text wide', { key });
+        }
       }
-      out.push('', head);
-
-      var rec = state.weights[d];
-      if (rec && rec.jin != null) {
-        var line = '体重 ' + U.round2(rec.jin / 2) + ' kg（' + U.round2(rec.jin) + ' 斤）';
-        if (rec.waist != null) line += '，腰围 ' + rec.waist + ' cm';
-        out.push('- ' + line);
-      }
-      out.push('', String(journals[d]).trim());
-    });
-
-    if (downloadText(out.join('\n'), 'diet-journal-' + U.todayISO() + '.md', 'text/markdown')) {
-      UI.toast('已导出总结，可发给智能体分析');
-    } else {
-      UI.toast('导出失败，可换浏览器试试');
-    }
+    } catch { /* 存储被浏览器禁用时仍显示恢复说明。 */ }
+    return html;
   }
 
-  App.views = App.views || {};
-  App.views.settings = { render: render };
-})();
+  function recovery() {
+    const { error, original } = S.status();
+    return `<section class="panel recovery">
+      <div class="brand-icon">${icon('logo')}</div>
+      <h1>${error ? '原始记录已保留' : '先备份，再升级'}</h1>
+      <p>${error ? esc(error) : '发现旧版饮食训练记录。请先下载原始 JSON，妥善保管。确认后才会写入个人成长管理 V2，并在本机保留一份升级前副本。'}</p>
+      <p class="hint">备份包含全部私人记录。当前还没有修改原数据。</p>
+      ${original !== null ? button('raw-backup', '下载原始备份', 'backup', 'soft wide') : ''}
+      ${error ? button('import', '选择有效备份恢复', 'upload', 'primary wide') +
+        button('reload', '重新读取', 'history', 'text wide') + backupLinks() :
+        button('upgrade', '确认升级并保留原件', 'arrow', 'primary wide')}
+    </section>`;
+  }
+
+  function render(d) {
+    const s = S.get();
+    const kg = s.weightUnit === 'kg';
+    const target = s.targetWeight ? U.round2(s.targetWeight / (kg ? 2 : 1)) : '';
+    return `${UI.lead('设置', null, link('today', d, '返回日程', 'left'))}
+      <div class="columns">
+        <div class="stack">
+          <section class="panel">
+            ${heading('sun', '外观')}
+            ${segment('外观', { auto: '跟随系统', light: '浅色', dark: '深色' }, s.theme, 'theme')}
+          </section>
+          ${scheduleSettings(s, d)}
+        </div>
+        <div class="stack">
+          <section class="panel">
+            ${heading('backup', '备份与恢复')}
+            <p class="hint">数据只保存在本机浏览器。换设备、重装或清理浏览器前请备份。完整 JSON 包含日记、心情等全部私人内容，请安全保管。</p>
+            ${button('export', '导出完整 JSON', 'backup', 'primary wide')}
+            ${button('import', '选择备份导入', 'upload', 'soft wide')}
+            ${backupLinks()}
+            ${button('journal-export', '导出全部私人日记', 'note', 'text wide')}
+            <details data-state="reset"><summary>管理本机记录 ${icon('down')}</summary>
+              ${button('reset', '重置当前记录', 'trash', 'plain red wide')}
+            </details>
+          </section>
+          <section class="panel">
+            ${heading('health', '饮食与身体', button('diet-cycle', '调整周期', 'edit', 'text mini'))}
+            <p>${s.startDate} 至 ${U.planEnd()} · ${s.totalDays} 天</p>
+            <p class="hint">只有饮食按 3 低 1 高循环，不限制其他记录。更改周期不会覆盖已用餐单。</p>
+            ${button('training-start', '训练起点 · ' + s.trainingStart, 'training', 'soft wide')}
+            ${button('target-weight', '目标体重 · ' + (target ? target + (kg ? ' kg' : ' 斤') : '未设置'), 'weight', 'soft wide')}
+            ${button('supplements', s.supplementReminders ? '关闭补剂提醒' : '开启补剂提醒', 'bell', 'soft wide')}
+            <p class="hint">仅控制健康页展开提示与补剂低库存提醒，关闭后保留所有打卡与库存。</p>
+            <div class="actions">${button('thresholds', '提醒阈值', 'bell', 'soft') + button('setup-stock', '盘点库存', 'inventory', 'soft')}</div>
+          </section>
+          <section class="panel">
+            ${heading('privacy', '设备与隐私')}
+            <p>Daily Rhythm · 个人成长管理 V2</p>
+            <p class="hint">无需账号，无统计追踪或云同步。记录与本机备份均未加密。建议在个人设备上使用并定期导出。</p>
+            <p class="hint" id="offline-state">${esc(A.offlineStatus())}</p>
+            ${A.canInstall() ? button('install', '安装到本机', 'add', 'soft wide') :
+              '<p class="hint">可在支持安装的浏览器菜单中选择「安装应用」或「添加到主屏幕」。</p>'}
+          </section>
+        </div>
+      </div>`;
+  }
+
+  function editRange(d, id) {
+    const row = S.get().ranges.find(r => r.id === id);
+    form({ title: id ? '编辑日期范围' : '添加日期范围',
+      body: select('mode', '模式', T.modes, row?.mode || 'winter') +
+        field('from', '开始日期', row?.from || d, 'date', 'required') +
+        field('to', '结束日期（含当天）', row?.to || U.addDays(d, 34), 'date', 'required') +
+        '<p class="hint">寒假从范围首日开始应用 35 天主题，之后继续使用常规时间模板。</p>',
+      tools: id ? button('delete-range', '移除此范围', 'trash', 'plain red', { id }) : '',
+      save(f) {
+        if (f.from > f.to) throw Error('结束日期不能早于开始日期。');
+        commit(s => {
+          if (row) Object.assign(s.ranges.find(r => r.id === id), f);
+          else s.ranges.push({ id: S.uid(), ...f });
+        }, '已更新日期范围');
+      } });
+  }
+
+  function editTemplate(id) {
+    const list = S.get().templates[editingMode];
+    const row = list.find(r => r.id === id);
+    const e = row || { title: '', time: '', track: '', kind: 'topic', slot: '' };
+    form({ title: T.modes[editingMode] + '日程模板',
+      body: field('title', '日程名称', e.title, 'text', 'required autofocus') +
+        `<div class="pair">${field('time', '时间 · 可选', e.time, 'time')}${number('minutes', '计划分钟 · 可选', e.minutes)}</div>
+        ${select('track', '轨道', { '': '日常安排', ...T.tracks }, e.track)}
+        ${select('kind', '类型', { topic: '一般任务 / 知识点', lab: '实验任务' }, e.kind)}
+        ${editingMode === 'winter' ? select('slot', '附加 35 天学习主题', { '': '不附加', ...T.slots }, e.slot) : ''}
+        <fieldset><legend>重复日期 · 不选表示每天</legend>
+        <div class="day-checks">${weekdayNames.map(day =>
+          UI.check('weekday', C.WEEKDAY_CN[day], e.days?.includes(day), day)).join('')}</div></fieldset>
+        <p class="hint">PTE 主题只在学习模板有相应内容的日期安排，额外勾选星期会进一步筛选。${T.boundaries}</p>`,
+      tools: id ? button('delete-template', '移除这项模板', 'trash', 'plain red', { id }) : '',
+      save(f, el) {
+        const days = new FormData(el).getAll('weekday').map(Number);
+        const entry = { title: UI.required(f.title), time: f.time, minutes: UI.value(f.minutes),
+          track: f.track, kind: f.kind, slot: f.slot || '', days };
+        commit(s => {
+          const tasks = s.templates[editingMode];
+          if (row) Object.assign(tasks.find(r => r.id === id), entry);
+          else tasks.push({ id: S.uid(), ...entry });
+        }, '已保存模板');
+      } });
+  }
+
+  function importError(err) {
+    form({ title: '导入失败', body: `<p>${esc(err.message)}</p><p>未替换当前数据。</p>`, cancel: '返回' });
+  }
+  async function importFile(file) {
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const { state: data } = S.parse(raw);
+      form({ title: '确认替换本机记录？', submit: '确认导入并替换', danger: true,
+        body: `<p>文件包含 ${Object.keys(data.checkins).length} 天打卡、${data.purchases.length} 笔采购、
+          ${data.money.length} 笔普通收支、${Object.keys(data.journals).length} 篇日记。</p>
+          <p>整份备份会替换当前记录，不会叠加。导入前会在本机保留当前原件，上一次替换前副本会被更新。</p>
+          ${S.status().original != null ? button('raw-backup', '先下载当前原件', 'backup', 'soft wide') : ''}`,
+        save() {
+          S.importJSON(raw);
+          A.redraw();
+          UI.toast('导入完成，原件可从设置下载');
+        } });
+    } catch (err) { importError(err); }
+  }
+
+  function journalExport() {
+    const dates = Object.keys(S.get().journals).sort().filter(d => S.get().journals[d].trim());
+    if (!dates.length) return UI.toast('还没有日记记录');
+    UI.confirm('导出全部私人日记？', '会包含 ' + dates.length + ' 篇日记、对应体重与健康打卡情况。不会包括心情字段。请妥善保管。',
+      () => {
+        const out = ['# Daily Rhythm · 私人日记'];
+        for (const d of dates) {
+          const x = I.facts(d);
+          out.push('', '## ' + d + ' ' + U.weekdayCN(d), I.plain(I.healthText(x), true),
+            '', I.plain(x.diary, true));
+        }
+        download(out.join('\n'), 'daily-rhythm-journals-' + today() + '.md', 'text/markdown');
+      }, '导出日记');
+  }
+
+  Object.assign(A.actions, {
+    'base-mode': b => commit(s => { s.baseMode = b.dataset.value; }, '已更新默认模式'),
+    'choose-template'(b) { editingMode = b.dataset.value; A.redraw(); },
+    'add-range': (_, d) => editRange(d),
+    'edit-range': (b, d) => editRange(d, b.dataset.id),
+    'delete-range': b => UI.confirm('移除日期范围？', '已记录的任务不变，其他日期将跟随默认模式或其他范围。',
+      () => commit(s => { s.ranges = s.ranges.filter(r => r.id !== b.dataset.id); }), '移除', true),
+    'add-template': () => editTemplate(),
+    'edit-template': b => editTemplate(b.dataset.id),
+    'delete-template': b => UI.confirm('删除这项模板？', '已编辑过的日期与历史记录会保留。',
+      () => commit(s => { s.templates[editingMode] = s.templates[editingMode].filter(r => r.id !== b.dataset.id); }), '删除', true),
+    'diet-cycle'() {
+      const s = S.get();
+      form({ title: '调整饮食周期', body: field('start', '第一天', s.startDate, 'date', 'required') +
+        number('days', '周期天数', s.totalDays, 366, 1, 1, true) +
+        '<p data-end></p><p class="hint">原有餐单打卡按快照保留，单日覆盖继续有效，训练和成长记录独立。</p>',
+        mount(el) {
+          const update = () => {
+            const start = el.elements.start.value, days = Number(el.elements.days.value);
+            el.querySelector('[data-end]').textContent = U.validDate(start) && days >= 1 && days <= 366 ?
+              '结束日期　' + U.addDays(start, days - 1) : '';
+          };
+          el.oninput = update;
+          update();
+        },
+        save(f) {
+          if (!U.validDate(U.addDays(f.start, +f.days - 1))) throw Error('请检查日期范围。');
+          commit(state => { state.startDate = f.start; state.totalDays = +f.days; }, '已更新饮食周期');
+        } });
+    },
+    'training-start'() {
+      form({ title: '训练起点', body: field('start', '训练第一天', S.get().trainingStart, 'date', 'required') +
+        '<p class="hint">训练按星期安排。起点只用于计算训练周次与原动作的阶段提示，不改变已记录的训练和饮食周期。</p>',
+        save(f) { commit(s => { s.trainingStart = f.start; }, '训练起点已更新'); } });
+    },
+    'target-weight'() {
+      const s = S.get(), kg = s.weightUnit === 'kg';
+      form({ title: '目标体重', body: number('weight', '目标（' + (kg ? 'kg' : '斤') + '）· 留空取消',
+        s.targetWeight ? U.round2(s.targetWeight / (kg ? 2 : 1)) : '', 2000, 'any', 0.01),
+        save(f) { commit(state => { state.targetWeight = f.weight ? U.round2(+f.weight * (kg ? 2 : 1)) : ''; }); } });
+    },
+    export: () => download(S.exportJSON(), backupName('backup')),
+    'raw-backup': () => download(S.status().original, backupName('original')),
+    'download-old': b => download(S.backup(b.dataset.key), backupName(b.dataset.key)),
+    'journal-export': journalExport,
+    import() {
+      const input = document.getElementById('import-file');
+      input.value = '';
+      input.onchange = () => importFile(input.files[0]);
+      input.click();
+    },
+    upgrade() { S.upgrade(); A.redraw(); UI.toast('升级完成，已保留本机原件'); },
+    reload: () => location.reload(),
+    reset() {
+      form({ title: '重置当前记录？', danger: true, submit: '确认重置',
+        body: '<p>这会替换当前所有记录并更新上次替换前的副本。请先导出完整 JSON。升级前原件保持不变。</p>' +
+          button('export', '先导出 JSON', 'backup', 'soft wide') + field('key', '输入「重置」确认', '', 'text', 'required'),
+        save(f) {
+          if (f.key !== '重置') throw Error('确认文字不符，记录未改动。');
+          S.reset();
+          A.redraw();
+          UI.toast('已重置，原件可从设置下载');
+        } });
+    }
+  });
+  A.views.settings = { render, recovery };
+})(window.App);

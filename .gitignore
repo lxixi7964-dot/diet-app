@@ -1,0 +1,12 @@
+node_modules/
+test-results/
+playwright-report/
+screenshots/
+.DS_Store
+.env
+.env.*
+*.log
+daily-rhythm-*.json
+daily-rhythm-*.md
+diet-backup-*.json
+diet-journal-*.md

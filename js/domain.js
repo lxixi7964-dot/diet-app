@@ -65,7 +65,7 @@
   // 某个餐任务当时按哪套餐单记账：已打勾的用快照，否则用当前类型。
   function mealTaskPlan(dateISO, taskId) {
     var cp = st().checkinPlan[dateISO];
-    var v = cp && cp[taskId];
+    var v = S.isChecked(dateISO, taskId) && cp && cp[taskId];
     return (v === 'low' || v === 'high') ? v : dayType(dateISO);
   }
 
@@ -76,9 +76,12 @@
     var ids = [];
     (C.meals[cur] || []).forEach(function (t) { ids.push(t.id); });
     (C.meals[other] || []).forEach(function (t) { if (ids.indexOf(t.id) === -1) ids.push(t.id); });
+    for (const id of Object.keys(st().portionIndex[dateISO] || {})) {
+      if (id.startsWith('meal_') && S.isChecked(dateISO, id) && !ids.includes(id)) ids.push(id);
+    }
     return ids.map(function (id) {
       var plan = mealTaskPlan(dateISO, id);
-      var def = mealTaskDef(plan, id) || mealTaskDef(cur, id);
+      var def = frozenPortion(dateISO, id) || mealTaskDef(plan, id) || mealTaskDef(cur, id);
       return { taskId: id, plan: plan, def: def, curType: cur };
     });
   }
@@ -101,16 +104,95 @@
     return out;
   }
 
+  // checkinPlan 延续旧版的高/低碳类型。另存实际使用的完整条目，
+  // 相同的条目只存一份，每次打卡只增加数字索引，避免多年重复复制食谱。
+  function frozenPortion(d, id) {
+    return S.isChecked(d, id) && st().portions[st().portionIndex[d]?.[id]];
+  }
+
+  function freezePortion(d, id) {
+    if (frozenPortion(d, id)) return;
+    const source = id.startsWith('meal_') ? mealTaskDef(mealTaskPlan(d, id), id) :
+      C.supplements.find(t => t.id === id);
+    if (!source || source.info) return;
+    const s = st();
+    const entry = { ...source, deduct: resolveDeduct(source, d) };
+    const json = JSON.stringify(entry);
+    let i = s.portions.findIndex(t => JSON.stringify(t) === json);
+    if (i < 0) i = s.portions.push(entry) - 1;
+    (s.portionIndex[d] ||= {})[id] = i;
+  }
+
+  function supplementRows(d) {
+    const ids = new Set(C.supplements.map(t => t.id));
+    for (const id of Object.keys(st().portionIndex[d] || {})) {
+      if (id.startsWith('sup_') && S.isChecked(d, id)) ids.add(id);
+    }
+    return [...ids].map(id => frozenPortion(d, id) || C.supplements.find(t => t.id === id));
+  }
+
+  function actualDeduct(dateISO, task) {
+    return st().mealActual[dateISO]?.[task.id]?.qty || resolveDeduct(task, dateISO);
+  }
+
+  function snapshotTraining(dateISO) {
+    const { title, weekday, rest, week } = trainingForDate(dateISO);
+    return { title, weekday, rest, week };
+  }
+
+  function freezeHistory() {
+    const s = st();
+    for (const d of checkinDates()) {
+      for (const [id, checked] of Object.entries(s.checkins[d])) {
+        if (!checked) continue;
+        if (id.startsWith('meal_')) {
+          const plans = s.checkinPlan[d] ||= {};
+          plans[id] ??= dayType(d);
+        }
+        if (id === 'train') s.trainingActual[d] ??= snapshotTraining(d);
+        else freezePortion(d, id);
+      }
+    }
+  }
+
+  // 以下写操作由 store.change 统一提交，快照和打卡始终同时生效。
+  function setChecked(d, id, checked) {
+    const s = st();
+    if (checked) {
+      if (S.isChecked(d, id)) return;
+      (s.checkins[d] ||= {})[id] = Date.now();
+      if (id.startsWith('meal_')) (s.checkinPlan[d] ||= {})[id] = dayType(d);
+      if (id === 'train') s.trainingActual[d] = snapshotTraining(d);
+      else freezePortion(d, id);
+    } else {
+      for (const dates of [s.checkins, s.checkinPlan, s.mealActual, s.portionIndex]) {
+        if (!dates[d]) continue;
+        delete dates[d][id];
+        if (!Object.keys(dates[d]).length) delete dates[d];
+      }
+      if (id === 'train') delete s.trainingActual[d];
+    }
+  }
+
+  function clearDay(d) {
+    const s = st();
+    for (const key of ['checkins', 'checkinPlan', 'mealActual', 'trainingActual', 'portionIndex']) delete s[key][d];
+  }
+
+  function supplementItem(id) {
+    return ['protein', 'creatine', 'd3k2', 'fishoil', 'multi', 'vitA', 'vitC'].includes(id);
+  }
+
   // 某天所有可执行的『消耗』条目（吃 + 补剂）。已按旧餐单打勾的任务沿用快照。
   function consumptionEntries(dateISO) {
     var out = [];
     mealRowModel(dateISO).forEach(function (row) {
       var t = row.def;
       if (!t || t.info || !t.deduct) return;
-      var dd = resolveDeduct(t, dateISO);
+      var dd = actualDeduct(dateISO, t);
       for (var id in dd) out.push({ taskId: row.taskId, itemId: id, qty: dd[id], group: 'meal', plan: row.plan });
     });
-    C.supplements.forEach(function (t) {
+    supplementRows(dateISO).forEach(function (t) {
       var dd = t.deduct || {};
       for (var id in dd) out.push({ taskId: t.id, itemId: id, qty: dd[id], group: 'sup' });
     });
@@ -124,13 +206,13 @@
   function anchorOf(itemId) {
     var a = st().stockAnchor[itemId];
     if (a && a.date && isFinite(a.qty)) return { date: a.date, qty: a.qty };
-    return { date: U.addDays(U.planStart(), -1), qty: 0 };
+    return { date: st().stockEpoch, qty: 0 };
   }
 
   function purchasedTotal(itemId) {
     var sum = 0;
     st().purchases.forEach(function (p) {
-      if (p.itemId === itemId) sum += (p.baseQty || 0);
+      if (p.itemId === itemId && p.date <= U.todayISO()) sum += (p.baseQty || 0);
     });
     return sum;
   }
@@ -153,31 +235,32 @@
     return sum;
   }
 
-  function purchasesSince(itemId, a) {
-    var sum = 0;
-    st().purchases.forEach(function (p) {
-      if (p.itemId !== itemId) return;
-      var d = String(p.date || '');
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= a.date) sum += (p.baseQty || 0);
-    });
-    return sum;
-  }
-
-  function consumedSince(itemId, a) {
-    var today = U.todayISO();
-    var sum = 0;
-    checkinDates().forEach(function (dateISO) {
-      if (dateISO < a.date || dateISO > today) return;
-      consumptionEntries(dateISO).forEach(function (e) {
-        if (e.itemId === itemId && S.isChecked(dateISO, e.taskId)) sum += e.qty;
-      });
-    });
-    return sum;
-  }
-
+  // 单次渲染仅扫描一遍历史。持久化和本地午夜都会使缓存失效。
+  let cachedState, cachedRevision, cachedDate, stock;
   function stockOf(itemId) {
-    var a = anchorOf(itemId);
-    return (a.qty || 0) + purchasesSince(itemId, a) - consumedSince(itemId, a);
+    const today = U.todayISO();
+    if (cachedState !== st() || cachedRevision !== S.revision() || cachedDate !== today) {
+      const anchors = {};
+      stock = {};
+      for (const id of C.itemsOrder) {
+        anchors[id] = anchorOf(id);
+        stock[id] = anchors[id].qty;
+      }
+      for (const p of st().purchases) {
+        if (!Object.hasOwn(anchors, p.itemId)) continue;
+        if (p.date >= anchors[p.itemId].date && p.date <= today) stock[p.itemId] += p.baseQty;
+      }
+      for (const date of checkinDates()) {
+        if (date > today) continue;
+        for (const e of consumptionEntries(date)) {
+          if (date >= anchors[e.itemId].date && S.isChecked(date, e.taskId)) stock[e.itemId] -= e.qty;
+        }
+      }
+      cachedState = st();
+      cachedRevision = S.revision();
+      cachedDate = today;
+    }
+    return U.round2(stock[itemId] || 0);
   }
 
   // 界面永远显示非负；欠的另给小字提示。
@@ -190,13 +273,13 @@
     var d = dateISO || U.todayISO();
     var base = (qtyCurrent || 0) - purchasedOn(itemId, d) + consumedOn(itemId, d);
     st().stockAnchor[itemId] = { date: d, qty: U.round2(base) };
-    S.save();
   }
 
-  // 旧算法（迁移专用）：initial + manual + 全部购买 − 全部已打卡
+  // 旧算法（迁移专用）：initial + manual + 截至今天购买 − 截至今天已打卡
   function legacyStock(itemId) {
     var sum = 0;
     checkinDates().forEach(function (dateISO) {
+      if (dateISO > U.todayISO()) return;
       consumptionEntries(dateISO).forEach(function (e) {
         if (e.itemId === itemId && S.isChecked(dateISO, e.taskId)) sum += e.qty;
       });
@@ -214,7 +297,7 @@
       if (p.itemId !== itemId) return;
       var d = String(p.date || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
-      if (d > a.date || (d === a.date && (p.createdAt || 0) >= at)) sum += (p.baseQty || 0);
+      if (d <= today && (d > a.date || (d === a.date && (p.createdAt || 0) >= at))) sum += (p.baseQty || 0);
     });
     checkinDates().forEach(function (dateISO) {
       if (dateISO < a.date || dateISO > today) return;
@@ -240,12 +323,11 @@
       if (item.disabled || item.trackStock === false) return;
       // 旧模型算出的「此刻」余量
       var current = (s.stockModel === 2) ? stockV2(id) : legacyStock(id);
-      // 换算成「今天开始时」的基数：把今天的购买加回去、今天的已打卡消耗扣回来
+      // 换算成「今天开始时」的基数：减去今天购买，加回今天已消耗
       var base = current - purchasedOn(id, today) + consumedOn(id, today);
       s.stockAnchor[id] = { date: today, qty: U.round2(base) };
     });
     s.stockModel = 3;
-    S.save();
     return hadData;
   }
 
@@ -253,45 +335,28 @@
   function priceOf(itemId) {
     var best = null;
     st().purchases.forEach(function (p) {
-      if (p.itemId !== itemId || !p.unitPrice) return;
+      if (p.itemId !== itemId || p.date > U.todayISO() || !(p.unitPrice > 0)) return;
       if (!best || p.date >= best.date) best = p;
     });
     return best ? best.unitPrice : null;
   }
 
-  // ---- 花费 ----
-  function dayPlannedCost(dateISO) {
-    var total = 0;
-    mealRowModel(dateISO).forEach(function (row) {
-      if (row.def && row.def.deduct) total += taskCost(dateISO, row.def);
-    });
-    C.supplements.forEach(function (t) {
-      if (t.deduct) total += taskCost(dateISO, t);
-    });
-    return total;
-  }
-
-  function dayActualCost(dateISO) {
-    var total = 0;
-    mealRowModel(dateISO).forEach(function (row) {
-      if (!row.def || !row.def.deduct) return;
-      if (!S.isChecked(dateISO, row.taskId)) return;
-      total += taskCost(dateISO, row.def);
-    });
-    C.supplements.forEach(function (t) {
-      if (!t.deduct || !S.isChecked(dateISO, t.id)) return;
-      total += taskCost(dateISO, t);
-    });
-    return total;
-  }
-
-  // 某一餐/任务的花费
-  function taskCost(dateISO, task) {
-    if (!task.deduct) return 0;
-    var dd = resolveDeduct(task, dateISO);
-    var total = 0;
-    for (var id in dd) { var p = priceOf(id); if (p) total += p * dd[id]; }
-    return total;
+  // 原计划估算与实际使用成本分开。缺价部分不推定为 0，也不计入现金账。
+  function costs(dateISO, actual, single) {
+    let total = 0, known = false, missing = false;
+    const tasks = single ? [single] : [...(actual ? mealRowModel(dateISO).map(r => r.def) :
+      mealTasks(dateISO)), ...(actual ? supplementRows(dateISO) : C.supplements)];
+    for (const task of tasks) {
+      if (!task?.deduct || (actual && !S.isChecked(dateISO, task.id))) continue;
+      const usage = actual ? actualDeduct(dateISO, task) : resolveDeduct(task, dateISO);
+      for (const [id, qty] of Object.entries(usage)) {
+        if (!qty) continue;
+        const price = priceOf(id);
+        if (price == null) missing = true;
+        else { known = true; total += price * qty; }
+      }
+    }
+    return { total: known ? U.round2(total) : null, missing };
   }
 
   // ---- 低库存提醒 ----
@@ -300,6 +365,7 @@
     C.itemsOrder.forEach(function (id) {
       var item = C.items[id];
       if (item.disabled || item.trackStock === false) return;
+      if (supplementItem(id) && !st().supplementReminders) return;
       var stock = stockShown(id);
       var th = st().thresholds[id];
       if (th == null) th = item.threshold;
@@ -324,8 +390,10 @@
   // ---- 训练 ----
   function trainingForDate(dateISO) {
     var d = U.parseISO(dateISO);
-    var sch = C.schedule[d.getDay()];
-    var n = U.dayNumber(dateISO);
+    var weekday = st().trainingPlan[dateISO] ?? d.getDay();
+    var sch = C.schedule[weekday];
+    // 动作周次从训练起点计算，不随饮食周期重排。
+    var n = U.diffDays(st().trainingStart, dateISO) + 1;
     var week = n >= 1 ? Math.ceil(n / 7) : 1;
     var exs = (sch.items || []).map(function (id) {
       var ex = C.exercises[id];
@@ -336,7 +404,7 @@
       };
     });
     return {
-      weekday: d.getDay(),
+      weekday: weekday,
       title: sch.title,
       rest: !!sch.rest,
       cardio: !!sch.cardio,
@@ -350,10 +418,8 @@
   function dayChecklist(dateISO) {
     // 返回所有『可打勾任务』的 id 列表（不含 info 行），用于完成度
     var ids = [];
-    mealRowModel(dateISO).forEach(function (row) { if (row.def && !row.def.info) ids.push(row.taskId); });
-    C.supplements.forEach(function (t) { ids.push(t.id); });
-    ids.push('train');
-    ids.push('weigh');
+    mealRowModel(dateISO).forEach(function (row) { if (row.def && !row.def.info && !row.def.proteinScoop) ids.push(row.taskId); });
+    if (!trainingForDate(dateISO).rest || S.isChecked(dateISO, 'train')) ids.push('train');
     return ids;
   }
 
@@ -388,9 +454,7 @@
     setAnchor: setAnchor,
     ensureStockMigration: ensureStockMigration,
     priceOf: priceOf,
-    dayPlannedCost: dayPlannedCost,
-    dayActualCost: dayActualCost,
-    taskCost: taskCost,
+    freezeHistory, setChecked, clearDay, costs, actualDeduct, supplementItem, supplementRows,
     lowStockItems: lowStockItems,
     suggestedPurchase: suggestedPurchase,
     trainingForDate: trainingForDate,

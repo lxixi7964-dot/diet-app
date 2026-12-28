@@ -1,0 +1,483 @@
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const { legacy, date, key } = require('./fixture.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const disk = new Map();
+let failKey;
+global.localStorage = {
+  getItem: name => disk.get(name) ?? null,
+  setItem(name, raw) {
+    if (failKey === name) throw new DOMException('quota', 'QuotaExceededError');
+    disk.set(name, raw);
+  }
+};
+global.window = global;
+for (const file of ['config', 'utils', 'templates', 'store', 'domain', 'plans', 'insights']) {
+  require('../js/' + file + '.js');
+}
+const { config: C, store: S, utils: U, domain: D, plans: P, insights: I } = App;
+U.todayISO = () => date;
+beforeEach(() => {
+  failKey = '';
+  disk.clear();
+  S.load();
+});
+
+test('fresh install never writes or manufactures activity during navigation', () => {
+  assert.equal(S.status().pending, false);
+  assert.equal(S.get().stockModel, 3);
+  assert.equal(P.view('2027-01-12').events.length, 4);
+  assert.equal(I.report(date, 'week').recorded, 0);
+  assert.equal(I.report(date, 'month').minutes, null);
+  assert.deepEqual(S.get().days, {});
+  assert.equal(disk.size, 0);
+});
+
+test('legacy v2 key preserves original bytes, unknown fields, snapshots and all supported historical collections', () => {
+  const data = legacy(), raw = JSON.stringify(data, null, 2);
+  disk.set(key, raw);
+  S.load();
+  assert.equal(S.status().pending, true);
+  assert.equal(disk.get(key), raw);
+  assert.throws(() => S.change(s => s.journals = {}), /备份/);
+  S.upgrade();
+  assert.equal(S.backup('upgrade'), raw);
+  assert.equal(S.status().pending, false);
+  const next = S.get();
+  for (const [field, old] of Object.entries(data)) {
+    if (['manualDelta', 'initialStock', 'thresholds', 'checkinPlan'].includes(field)) {
+      for (const name of Object.keys(old)) assert.deepEqual(next[field][name], old[name]);
+    } else assert.deepEqual(next[field], old, field);
+  }
+  assert.equal(next.checkinPlan['2026-12-27'].meal_lunch, 'high');
+  assert.equal(next.trainingActual[date].title, '上肢 A');
+  assert.equal(D.stockOf('egg'), 18);
+  assert.equal(D.stockOf('milk'), 3);
+  assert.equal(D.stockOf('bread'), 6);
+  const output = S.exportJSON();
+  for (let i = 0; i < 3; i++) {
+    S.load();
+    assert.equal(S.status().pending, false);
+    assert.equal(S.exportJSON(), output);
+    S.importJSON(output);
+    assert.equal(S.exportJSON(), output);
+    assert.equal(D.stockOf('egg'), 18);
+    assert.equal(I.totals(I.entries()).expense, 8.2);
+  }
+});
+
+test('normalization does not mutate input and is idempotent with partial historical fields', () => {
+  const original = { initialStock: { egg: 9 }, purchases: [{ date, itemId: 'protein', totalQty: 2, totalPrice: 100 }] };
+  const saved = structuredClone(original);
+  const normalized = S.normalize(original);
+  assert.deepEqual(original, saved);
+  assert.deepEqual(S.normalize(normalized), normalized);
+  assert.equal(normalized.purchases[0].baseQty, 120);
+  assert.equal(normalized.purchases[0].createdAt, 0);
+});
+
+test('stock models 1 and 2 are converted once, without extra consumption', () => {
+  for (const model of [1, 2]) {
+    const data = legacy();
+    data.stockModel = model;
+    data.checkins[date].meal_breakfast = 11;
+    data.initialStock.egg = 8;
+    data.manualDelta.egg = 2;
+    data.stockAnchor.egg = { date, at: 9, qty: 20 };
+    S.importJSON(JSON.stringify(data));
+    // v1 = 8 + 2 + 10 - 4. v2 = anchor 20 - breakfast after at. Earlier purchase already included.
+    assert.equal(S.get().stockModel, 3);
+    assert.equal(D.stockOf('egg'), 16);
+    S.load();
+    assert.equal(D.stockOf('egg'), 16);
+    S.change(() => D.setChecked(date, 'meal_breakfast', false));
+    assert.equal(D.stockOf('egg'), 20);
+  }
+});
+
+test('corrupt source, incompatible future version and invalid import never overwrite the existing key', () => {
+  const raw = '{broken';
+  disk.set(key, raw);
+  S.load();
+  assert.ok(S.status().error);
+  assert.equal(S.status().original, raw);
+  assert.throws(() => S.change(() => {}));
+  assert.equal(disk.get(key), raw);
+  S.importJSON(JSON.stringify(legacy()));
+  assert.equal(S.backup('import'), raw);
+  const before = S.exportJSON();
+  for (const bad of ['{', 'null', '{}', '[]', '{"checkins":{},"__proto__":{"polluted":true}}',
+    '{"initialStock":[]}', '{"purchases":[{}]}', '{"checkins":{"2026-02-30":{}}}',
+    '{"checkins":{},"schemaVersion":99}', '{"purchases":[],"stockModel":4}',
+    '{"checkins":{},"syllabus":[]}', '{"checkins":{},"money":[{"amount":-1}]}']) {
+    assert.throws(() => S.importJSON(bad), undefined, bad);
+    assert.equal(S.exportJSON(), before);
+    assert.deepEqual(JSON.parse(disk.get(key)), JSON.parse(before));
+  }
+  assert.equal({}.polluted, undefined);
+});
+
+test('quota failure at either write and concurrent tabs cannot silently lose original records', () => {
+  const raw = JSON.stringify(legacy());
+  disk.set(key, raw);
+  S.load();
+  for (const name of [key + '.beforeGrowth', key]) {
+    failKey = name;
+    assert.throws(S.upgrade, /保存失败/);
+    assert.equal(S.status().pending, true);
+    assert.equal(disk.get(key), raw);
+  }
+  failKey = '';
+  S.upgrade();
+  const before = S.exportJSON();
+  failKey = key;
+  assert.throws(() => S.change(s => { s.purchases = []; }), /保存失败/);
+  assert.equal(S.exportJSON(), before);
+  assert.throws(() => S.importJSON(JSON.stringify({ checkins: {} })), /保存失败/);
+  assert.equal(S.exportJSON(), before);
+  failKey = '';
+  disk.set(key, 'another tab');
+  assert.throws(() => S.change(s => { s.purchases = []; }), /另一个页面/);
+  assert.equal(disk.get(key), 'another tab');
+  assert.equal(S.exportJSON(), before);
+});
+
+test('original meal constants, independent 3+1 cycle and weekly training work across a year', () => {
+  assert.deepEqual(C.meals.low.map(t => t.kcal), [615, 415, 0, 316, 112]);
+  assert.deepEqual(C.meals.high.map(t => t.kcal), [400, 580, 320, 500, 112]);
+  assert.deepEqual(C.meals.high.map(t => t.deduct?.kaomo), [undefined, 100, undefined, 80, undefined]);
+  assert.deepEqual(U.dates(date, 8).map(D.dayType), ['low','low','low','high','low','low','low','high']);
+  assert.equal(D.trainingForDate('2026-12-31').title, '上肢 B');
+  assert.equal(D.trainingForDate('2027-01-01').rest, true);
+  assert.equal(D.trainingForDate('2026-12-29').exercises.find(e => e.id === 'chair_squat').gated, true);
+  assert.equal(D.trainingForDate('2027-01-05').exercises.find(e => e.id === 'chair_squat').gated, false);
+  for (const id of ['meal_snack', 'meal_protein', 'sup_morning', 'weigh']) assert.ok(!D.dayChecklist(date).includes(id));
+});
+
+test('same-day recount, undo, actual quantities, plan switch and training change never alter past check-ins', () => {
+  S.change(() => D.setAnchor('egg', 20));
+  S.change(() => { D.setChecked(date, 'meal_breakfast', true); D.setChecked(date, 'train', true); });
+  assert.equal(D.stockOf('egg'), 16);
+  S.change(s => { s.dayOverrides[date] = 'high'; s.trainingPlan[date] = 5; s.startDate = '2027-02-01'; });
+  assert.equal(D.trainingForDate(date).rest, true);
+  assert.equal(S.get().trainingActual[date].title, '上肢 A');
+  assert.equal(D.mealTaskPlan(date, 'meal_breakfast'), 'low');
+  assert.equal(D.stockOf('egg'), 16);
+  S.change(s => {
+    s.mealActual[date] = { meal_breakfast: { qty: { egg: 2, milk: 0 }, note: 'TEST' } };
+    D.setChecked(date, 'meal_breakfast', true);
+  });
+  assert.equal(D.stockOf('egg'), 18);
+  assert.equal(D.stockOf('milk'), 0);
+  S.change(() => D.setAnchor('egg', 15));
+  assert.equal(D.stockOf('egg'), 15);
+  S.change(() => D.setChecked(date, 'meal_breakfast', false));
+  assert.equal(D.stockOf('egg'), 17);
+  assert.equal(S.get().mealActual[date], undefined);
+  S.change(() => D.setChecked(date, 'meal_breakfast', true));
+  assert.equal(D.mealTaskPlan(date, 'meal_breakfast'), 'high');
+  assert.equal(D.stockOf('egg'), 15);
+  S.change(() => D.clearDay(date));
+  assert.equal(D.stockOf('egg'), 17);
+  assert.equal(S.get().dayOverrides[date], 'high');
+  assert.equal(S.get().trainingPlan[date], 5);
+});
+
+test('date anchor includes only events between the anchor day and today', () => {
+  S.change(s => {
+    D.setAnchor('egg', 15);
+    for (const day of ['2026-12-27', date, '2026-12-29']) {
+      s.purchases.push({ id: day, itemId: 'egg', date: day, baseQty: 6 });
+      D.setChecked(day, 'meal_breakfast', true);
+    }
+  });
+  assert.equal(D.stockOf('egg'), 17);
+  S.change(s => { s.purchases[1].baseQty = 9; });
+  assert.equal(D.stockOf('egg'), 20);
+  S.change(s => { s.purchases.splice(1, 1); });
+  assert.equal(D.stockOf('egg'), 11);
+});
+
+test('supplement reminders never remove historical deductions and protein is counted once', () => {
+  S.change(s => {
+    s.supplementReminders = false;
+    D.setChecked(date, 'meal_protein', true);
+    D.setChecked(date, 'sup_morning', true);
+  });
+  assert.equal(D.stockOf('protein'), -1);
+  assert.equal(D.stockOf('creatine'), -1);
+  assert.equal(D.stockOf('fishoil'), -1);
+  assert.ok(!D.lowStockItems().some(x => D.supplementItem(x.id)));
+  S.load();
+  assert.equal(D.stockOf('protein'), -1);
+});
+
+test('local dates, Monday boundary, leap day, DST shifts, month and year rollovers', () => {
+  assert.equal(U.validDate('2027-02-29'), false);
+  assert.equal(U.validDate('2028-02-29'), true);
+  assert.equal(U.addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(U.addDays('2028-02-29', 1), '2028-03-01');
+  assert.equal(U.monthStart('2026-12-31', 1), '2027-01-01');
+  assert.deepEqual(U.period('2027-01-03', 'week'), U.dates(date, 7));
+  assert.equal(U.weekStart('2027-01-04'), '2027-01-04');
+  assert.equal(U.period('2028-02-02', 'month').length, 29);
+  for (const tz of ['Asia/Shanghai', 'America/New_York', 'Europe/London']) {
+    const old = process.env.TZ;
+    try {
+      process.env.TZ = tz;
+      for (const d of ['2027-03-14', '2027-11-07', '2027-03-28', '2027-10-31']) {
+        assert.equal(U.toISO(U.parseISO(d)), d);
+        assert.equal(U.diffDays(d, U.addDays(d, 1)), 1);
+      }
+    } finally {
+      if (old) process.env.TZ = old;
+      else delete process.env.TZ;
+    }
+  }
+});
+
+test('35 holiday days include both endpoints, 2 PTE sessions a week, lighter week 4, and nothing fabricated', () => {
+  const dates = U.dates('2027-01-10', 35);
+  assert.equal(dates.at(-1), '2027-02-13');
+  assert.equal(P.view('2027-01-09').mode, 'school');
+  assert.equal(P.view('2027-02-14').mode, 'school');
+  const days = dates.map(d => P.view(d));
+  for (const [index, day] of days.entries()) {
+    assert.equal(day.index, index);
+    assert.equal(day.mode, 'winter');
+    assert.deepEqual(day.events.slice(0, 3).map(e => e.time), ['09:00','14:00','19:00']);
+    assert.deepEqual(day.events.slice(0, 3).map(e => e.minutes),
+      index >= 21 && index < 28 ? [30,30,20] : [60,60,40]);
+    assert.ok(day.events.every(e => e.spent == null && e.status === 'pending'));
+  }
+  for (let i = 0; i < days.length; i += 7) {
+    const pte = days.slice(i, i + 7).flatMap(day => day.events).filter(e => e.track === 'pte');
+    assert.deepEqual(pte.map(e => e.minutes), [30,30]);
+  }
+  assert.equal(I.report('2027-02-10', 'month').recorded, 0);
+});
+
+test('daily mode wins over a range. Template changes are isolated from edited days and completed items survive mode switches', () => {
+  const d = '2027-01-12';
+  S.change(s => s.ranges.push({ id: 'sample', mode: 'free', from: d, to: '2027-01-13' }));
+  assert.equal(P.view(d).mode, 'free');
+  S.change(() => P.switchMode(d, 'winter'));
+  const task = P.view(d).events[0];
+  S.change(() => P.toggle(d, task.id));
+  S.change(s => { s.templates.winter[0].time = '10:00'; s.syllabus[2].theory = 'changed'; });
+  assert.equal(P.event(d, task.id).time, '09:00');
+  assert.equal(P.event(d, task.id).title, task.title);
+  assert.equal(P.view('2027-01-14').events[0].time, '10:00');
+  assert.equal(I.facts(d).study.minutes, null);
+  assert.equal(I.facts(d).study.done, 1);
+  S.change(() => P.switchMode(d, ''));
+  assert.equal(P.view(d).mode, 'free');
+  assert.equal(P.event(d, task.id).status, 'done');
+  S.change(() => P.switchMode(d, 'winter'));
+  assert.equal(P.view(d).events.filter(e => e.id === task.id).length, 1);
+  S.load();
+  assert.equal(P.event(d, task.id).time, '09:00');
+});
+
+test('postponement preserves source notes/minutes, never clones actual work, and a moved item only exists once', () => {
+  const next = U.addDays(date, 1);
+  const item = { title: 'TEST', time: '', track: 'hcip', kind: 'lab', status: 'pending',
+    minutes: 45, spent: 10, note: 'SOURCE', goalId: '' };
+  let id;
+  S.change(() => { id = P.saveEvent(date, date, item, 0).id; });
+  assert.equal(P.view(date).focus[0], id);
+  S.change(() => P.defer(date, id, next));
+  assert.equal(P.event(date, id).status, 'deferred');
+  assert.equal(I.facts(date).study.minutes, 10);
+  const moved = P.event(next, P.event(date, id).movedId);
+  assert.equal(moved.spent, null);
+  assert.equal(moved.note, '');
+  assert.throws(() => S.change(() => P.defer(date, id, next)));
+  S.change(() => P.saveEvent(next, '2027-04-25', { ...moved, status: 'skipped' }, -1));
+  assert.equal(P.view(next).events.find(e => e.title === 'TEST'), undefined);
+  assert.equal(P.view('2027-04-25').events.filter(e => e.title === 'TEST').length, 1);
+  assert.equal(I.facts('2027-04-25').study.minutes, null);
+  S.load();
+  assert.equal(P.event(date, id).note, 'SOURCE');
+});
+
+test('single cash projection, integer cents, category rename, unpriced purchase, and week-specific balance', () => {
+  S.importJSON(JSON.stringify(legacy()));
+  S.change(s => {
+    s.money.push(...[0.1, 0.2].map((amount, i) =>
+      ({ date, amount, id: 'e' + i, kind: 'expense', category: 'cat1', note: '' })));
+    s.money.push({ id: 'i', date, amount: 60, kind: 'income', category: 'cat2', note: '' });
+    s.money.push({ id: 'link', date, amount: 8.2, purchaseId: 'sample-eggs', kind: 'expense', category: 'cat0', note: '' });
+    s.weeklyBudget = 80;
+    s.budgets[date] = 12;
+    s.categories[0].name = 'TEST FOOD';
+  });
+  assert.equal(I.entries().length, 5);
+  const summary = I.report(date, 'week');
+  assert.equal(summary.totals.expense, 8.5);
+  assert.equal(summary.totals.income, 60);
+  assert.equal(summary.totals.shopping, 8.2);
+  assert.equal(summary.totals.missing, 1);
+  assert.equal(I.categoryName(summary.totals.categories[0].category), 'TEST FOOD');
+  assert.equal(summary.totals.categories[1].amount, 0.3);
+  assert.equal(I.budget(date, summary.totals).balance, 3.5);
+  assert.equal(I.budget('2027-01-04', I.totals([])).balance, 80);
+  assert.equal(D.priceOf('veg'), null);
+  assert.equal(I.expenseText(I.totals([{ category: 'cat1', amount: null }])), '金额未填写');
+  assert.equal(I.totals([]).expense, null);
+  S.load();
+  assert.equal(I.facts(date).totals.expense, 8.5);
+});
+
+test('reports count actual calendar dates, distinguish 0 from absent, and default to excluding private fields', () => {
+  S.change(s => {
+    s.journals[date] = 'SYNTHETIC_PRIVATE_TEXT ![a](https://invalid.test) <img>';
+    s.reflections[date] = { phone: 0, next: 'SYNTHETIC_NEXT' };
+    s.health[date] = { sleep: 8, mood: 'SYNTHETIC_MOOD' };
+    s.health['2027-01-02'] = { sleep: 6 };
+    s.health['2027-01-04'] = { sleep: 2 };
+  });
+  const r = I.report('2027-01-03', 'week');
+  assert.equal(r.sleep, 7);
+  assert.equal(r.phone, 0);
+  assert.equal(r.recorded, 2);
+  assert.equal(r.minutes, null);
+  assert.equal(I.report(date, 'month').sleep, 8);
+  for (const unit of ['day', 'week', 'month']) {
+    const text = I.reviewText(date, unit);
+    assert.match(text, /未记录/);
+    assert.doesNotMatch(text, /SYNTHETIC/);
+    const mood = I.reviewText(date, unit, { mood: true });
+    assert.match(mood, /SYNTHETIC_MOOD/);
+    assert.doesNotMatch(mood, /PRIVATE|NEXT/);
+    const journal = I.reviewText(date, unit, { diary: true }, true);
+    assert.match(journal, /PRIVATE/);
+    assert.doesNotMatch(journal, /MOOD|<img>|!\[a\]/);
+  }
+});
+
+test('all application entry scripts are in the service worker release and use relative URLs', () => {
+  const read = name => fs.readFileSync(path.resolve(__dirname, '..', name), 'utf8');
+  const html = read('index.html');
+  const sw = read('sw.js');
+  const version = /const VERSION = '([^']+)'/.exec(sw)[1];
+  const sources = [...html.matchAll(/<script src="js\/([^"]+)\.js\?v=([^"]+)"/g)];
+  assert.ok(sources.length >= 15);
+  for (const [, name, v] of sources) {
+    assert.equal(v, version);
+    assert.ok(sw.includes("'" + name + "'"));
+    assert.ok(read('js/' + name + '.js'));
+  }
+  assert.ok(html.includes('css/app.css?v=' + version));
+  assert.doesNotMatch(html, /(?:src|href)="(?:https?:|\/)/);
+  const manifest = JSON.parse(read('manifest.json'));
+  assert.equal(manifest.scope, './');
+  assert.equal(manifest.start_url, './');
+  for (const icon of manifest.icons) assert.ok(sw.includes(icon.src));
+});
+
+test('training week and original exercise gate stay independent of subsequent food-cycle changes', () => {
+  const d = '2027-01-05';
+  const prior = D.trainingForDate(d);
+  assert.equal(prior.week, 2);
+  S.change(s => { s.startDate = '2027-01-04'; });
+  assert.deepEqual(D.trainingForDate(d), prior);
+  S.load();
+  assert.deepEqual(D.trainingForDate(d), prior);
+  S.change(s => { s.trainingStart = '2027-01-04'; });
+  assert.equal(D.trainingForDate(d).week, 1);
+  assert.equal(D.trainingForDate(d).exercises.find(e => e.id === 'chair_squat').gated, true);
+});
+
+test('old data with a custom start date seeds the independent training start just once', () => {
+  const data = legacy();
+  data.startDate = '2026-11-01';
+  S.importJSON(JSON.stringify(data));
+  assert.equal(S.get().trainingStart, data.startDate);
+  S.change(s => { s.startDate = '2027-01-04'; });
+  assert.equal(S.parse(S.exportJSON()).state.trainingStart, data.startDate);
+});
+
+test('bad nested values, invalid calendar dates and non-finite values are rejected before replacement', () => {
+  const data = S.defaults();
+  data.days[date] = P.generate(date, data);
+  for (const breakData of [
+    s => { s.health[date] = { mood: { toString: 1 } }; },
+    s => { s.days[date].events[0].from = 123; },
+    s => { s.days[date].focus[1] = s.days[date].focus[0]; },
+    s => { s.ranges[0].to = '2027-02-29'; },
+    s => { s.stockAnchor.egg = { date, qty: '12' }; },
+    s => { s.stockEpoch = 'yesterday'; },
+    s => { s.trainingPlan[date] = 9; }
+  ]) {
+    const bad = structuredClone(data);
+    breakData(bad);
+    assert.throws(() => S.importJSON(JSON.stringify(bad)));
+    assert.equal(disk.size, 0);
+  }
+  assert.throws(() => S.importJSON('{"checkins":{},"weeklyBudget":1e999}'));
+});
+
+test('one synthetic year survives export/import with monthly and weekly coverage and stable stock', () => {
+  S.change(s => {
+    for (let i = 0; i < 365; i++) {
+      const d = U.addDays(date, -i);
+      const day = P.generate(d, s);
+      for (const e of day.events) {
+        e.status = 'done';
+        e.spent = 15;
+      }
+      s.days[d] = day;
+      s.journals[d] = 'TEST';
+      s.health[d] = { sleep: 7 };
+      s.purchases.push({ id: 'egg-' + i, itemId: 'egg', date: d, createdAt: i, totalQty: 4,
+        totalPrice: 2, unitPrice: 0.5, baseQty: 4 });
+      D.setChecked(d, 'meal_breakfast', true);
+    }
+  });
+  const qty = D.stockOf('egg');
+  const copy = S.exportJSON();
+  S.importJSON(copy);
+  assert.equal(S.exportJSON(), copy);
+  assert.equal(D.stockOf('egg'), qty);
+  const july = I.report('2026-07-05', 'month');
+  assert.equal(july.recorded, 31);
+  assert.equal(july.minutes, 31 * 30);
+  assert.equal(july.totals.expense, 62);
+  assert.equal(I.report('2026-07-05', 'week').sleep, 7);
+  assert.ok(I.reviewText('2026-07-05', 'month').split('\n').length < 10);
+});
+
+test('frozen portions survive later recipe changes, are deduplicated and are cleared with the associated check-in', () => {
+  const original = C.meals.low[0], supplement = C.supplements[0];
+  const yesterday = U.addDays(date, -1);
+  S.change(s => {
+    for (const d of [yesterday, date]) {
+      s.dayOverrides[d] = 'low';
+      D.setChecked(d, 'meal_breakfast', true);
+      D.setChecked(d, 'sup_morning', true);
+    }
+  });
+  assert.equal(S.get().portions.length, 2);
+  try {
+    C.meals.low[0] = { ...original, title: 'TEST_ONLY', deduct: { egg: 1 } };
+    C.supplements[0] = { ...supplement, title: 'CHANGED', deduct: { fishoil: 2 } };
+    S.load();
+    assert.equal(D.stockOf('egg'), -8);
+    assert.equal(D.stockOf('fishoil'), -2);
+    assert.equal(D.mealRowModel(date)[0].def.title, original.title);
+    assert.equal(D.supplementRows(date)[0].title, supplement.title);
+    S.change(() => D.setChecked(date, 'meal_breakfast', false));
+    assert.equal(D.stockOf('egg'), -4);
+    assert.equal(S.get().portionIndex[date].meal_breakfast, undefined);
+    S.change(() => D.setChecked(date, 'meal_breakfast', true));
+    assert.equal(D.stockOf('egg'), -5);
+    S.change(() => D.clearDay(date));
+    assert.equal(S.get().portionIndex[date], undefined);
+  } finally {
+    C.meals.low[0] = original;
+    C.supplements[0] = supplement;
+  }
+});

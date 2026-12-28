@@ -1,193 +1,204 @@
-/* views/ledger.js — 记购买、自动算单价、每日/每月花费 */
-(function () {
+/* 生活账本。采购与普通收支各自只有一个写入位置。 */
+(function (A) {
   'use strict';
-  var App = window.App;
-  var C = App.config, U = App.utils, S = App.store, D = App.domain, UI = App.ui;
+  const { config: C, utils: U, domain: D, insights: I, ui: UI, store: S } = A;
+  const { button, icon, field, select, number, heading, form, commit } = UI;
+  const { esc, amount } = U;
+  const categories = () => S.get().categories.map(c => [c.id, c.name]);
+  const asMoney = n => n == null ? '未记录' : amount(n);
+  const price = p => p == null || p <= 0 ? '未填写' : p < 0.01 ? '低于 ¥0.01' : amount(p);
+  let filter = 'week', limit = 12;
 
-  var PLACES = ['', '淘宝', '京东', '拼多多', '超市', '其他'];
+  function ordinaryForm(d, index, initial = 'expense') {
+    const record = index == null ? {} : S.get().money[index];
+    form({ title: index == null ? '记一笔' : '编辑收支', body:
+      select('kind', '收支类型', { expense: '支出', income: '收入' }, record.kind || initial) +
+      field('amount', '金额（元）', record.amount, 'number',
+        'inputmode="decimal" min="0.01" max="99999999.99" step="0.01" placeholder="0.00" required autofocus') +
+      `<div class="pair">${select('category', '分类', categories(), record.category || (initial === 'income' ? 'cat3' : 'cat0'))}
+        ${field('date', '日期', record.date || d, 'date', 'required')}</div>` +
+      field('note', '备注 · 可选', record.note) +
+      '<p class="hint">要同步增加食材库存，请改用「记采购」。同一笔采购只需录一次。</p>',
+      save(f) {
+        commit(s => {
+          const row = { ...record, id: record.id || S.uid(), date: f.date, amount: U.round2(+f.amount),
+            kind: f.kind, category: f.category, note: f.note.trim(), createdAt: record.createdAt ?? Date.now() };
+          if (index == null) s.money.push(row);
+          else s.money[index] = row;
+        }, '已保存' + (f.kind === 'income' ? '收入 ' : '支出 ') + amount(+f.amount));
+        if (f.date !== d && A.route().page === 'ledger') A.go('ledger', f.date);
+      } });
+  }
 
-  function render(container) {
-    var today = U.todayISO();
-    var state = S.get();
-    var monthKey = today.slice(0, 7);
+  function purchaseForm(d, index = null, arrival = '') {
+    const p = index == null ? {} : S.get().purchases[index];
+    const itemId = p.itemId || arrival || 'egg';
+    const list = C.itemsOrder.filter(id => !C.items[id].disabled || id === itemId).map(id => [id, C.items[id].name]);
+    if (!Object.hasOwn(C.items, itemId)) list.unshift([itemId, '旧物品 · ' + itemId]);
+    const totalQty = p.totalQty ?? (arrival ? D.suggestedPurchase(arrival).buyQty :
+      p.baseQty != null ? p.baseQty / (p.factor || C.items[itemId]?.factor || 1) : '');
+    form({ title: index != null ? '编辑采购' : arrival ? '到货入库' : '记采购',
+      body: `<p class="hint">只记一次，计入「${esc(I.categoryName('cat0'))}」支出。可追踪的物品会按采购日期更新库存。</p>
+        ${select('item', '物品', list, itemId)}
+        <p data-unit class="hint"></p>
+        <div class="pair">${number('qty', '购买数量', totalQty, 1000000, 'any', 0.001, true)}
+        ${number('price', '总价（元）· 可选', p.totalPrice || '', 99999999.99, 0.01, 0.01)}</div>
+        ${field('date', '购买日期', p.date || d, 'date', 'required')}
+        ${field('place', '购买地点 · 可选', p.place, 'text', 'list="shops"')}
+        <datalist id="shops"><option>淘宝</option><option>京东</option><option>拼多多</option><option>超市</option></datalist>
+        ${field('note', '备注 · 可选', p.note)}
+        <p class="hint">早于盘点日的采购不改变当前库存，未来的采购到当天才入库。总价未填写会单独标明。</p>`,
+      mount(el) {
+        function unit() {
+          const item = C.items[el.elements.item.value];
+          el.querySelector('[data-unit]').textContent = item ? '数量单位 · ' + item.purchaseUnit +
+            (item.factor !== 1 ? '，每单位换算为 ' + item.factor + ' ' + item.unit : '') +
+            (item.trackStock === false ? '，不追踪库存' : '') : '旧物品按原换算系数记录';
+        }
+        el.elements.item.onchange = unit;
+        unit();
+      },
+      save(f) {
+        const factor = (p.itemId === f.item && p.factor) || C.items[f.item]?.factor || 1;
+        const sameUnits = p.itemId === f.item && +f.qty === totalQty;
+        const baseQty = sameUnits && p.baseQty != null ? p.baseQty : +f.qty * factor;
+        const totalPrice = f.price ? U.round2(+f.price) : null;
+        commit(s => {
+          const row = { ...p, id: p.id || S.uid(), date: f.date, itemId: f.item, factor, baseQty, totalQty: +f.qty,
+            totalPrice, unitPrice: totalPrice == null ? null : totalPrice / baseQty,
+            note: f.note.trim(), place: f.place.trim(), createdAt: p.createdAt ?? Date.now() };
+          if (index == null) s.purchases.push(row);
+          else s.purchases[index] = row;
+          if (C.items[f.item]?.trackStock !== false) s.onboarded = true;
+        }, totalPrice == null ? '已记采购，可在账本补填金额' : '采购记录已保存');
+        if (f.date !== d && A.route().page === 'ledger') A.go('ledger', f.date);
+      } });
+  }
 
-    var monthPurchases = state.purchases.filter(function (p) { return String(p.date).slice(0, 7) === monthKey; });
-    var monthTotal = monthPurchases.reduce(function (a, p) { return a + (p.totalPrice || 0); }, 0);
-    var dayOfMonth = U.parseISO(today).getDate();
-    var avgPerDay = dayOfMonth > 0 ? monthTotal / dayOfMonth : 0;
+  function categoryForm() {
+    const list = S.get().categories;
+    form({ title: '编辑分类', body: '<p class="hint">改名会同步更新历史分类名称。第一项用于食材采购。</p>' +
+      list.map((c, i) => field('cat' + i, i === 0 ? '采购归属分类' : '分类 ' + (i + 1),
+        c.name, 'text', 'required maxlength="24"')).join('') +
+        field('newName', '新增分类 · 可选', '', 'text', 'maxlength="24"'),
+      save(f) {
+        const names = list.map((c, i) => UI.required(f['cat' + i]));
+        if (f.newName.trim()) names.push(f.newName.trim());
+        if (new Set(names).size !== names.length) throw Error('分类名称不能重复。');
+        commit(s => { s.categories = names.map((name, i) => ({ id: list[i]?.id || S.uid(), name })); }, '分类已保存');
+      } });
+  }
 
-    var html = '<div class="day-head compact"><div class="day-top"><div class="day-title-group">' +
-      '<h1 class="day-date">饮食账本</h1><div class="day-sub">清楚记录每一笔投入</div></div></div></div>';
+  function budgetForm(d) {
+    const start = U.weekStart(d), s = S.get();
+    form({ title: '设置周预算',
+      body: `<p class="hint">每周一开始。预算只扣除已知支出，收入单独显示。留空表示不设置。</p>
+        ${number('default', '默认每周预算（元）', s.weeklyBudget, 99999999.99, 0.01)}
+        ${number('current', U.md(start) + ' 起这周单独预算（优先）', s.budgets[start], 99999999.99, 0.01)}`,
+      save(f) {
+        commit(state => {
+          state.weeklyBudget = UI.value(f.default);
+          if (f.current === '') delete state.budgets[start];
+          else state.budgets[start] = +f.current;
+        }, '预算已保存');
+      } });
+  }
 
-    // 汇总
-    html += '<div class="card stat-card">' +
-      '<div class="stat"><div class="stat-num">' + U.money(monthTotal) + '</div><div class="muted small">本月采购总额</div></div>' +
-      '<div class="stat"><div class="stat-num">' + U.money(avgPerDay) + '</div><div class="muted small">本月日均（已过 ' + dayOfMonth + ' 天）</div></div>' +
-      '</div>';
+  function entry(row) {
+    const p = row.item;
+    const purchase = row.kind === 'purchase';
+    const income = row.kind === 'income';
+    const item = Object.hasOwn(C.items, p.itemId) ? C.items[p.itemId] : null;
+    const name = purchase ? item?.name || '旧采购' : income ? '收入' : I.categoryName(row.category);
+    const attrs = { kind: row.kind, index: row.index };
+    const details = purchase ? `<small>${esc(p.totalQty ?? p.baseQty)} ${esc(p.totalQty == null ? item?.unit : item?.purchaseUnit)}
+      · 单价${price(p.unitPrice)}${item ? ' / ' + item.unit : ''} ${esc(p.place)}</small>` : '';
+    return `<div class="entry item"><div class="grow">
+      <div class="split"><b>${esc(name)}</b>
+        <b class="${income ? 'em' : ''}">${income ? '+' : ''}${amount(row.amount)}</b></div>
+      <small>${row.date} · ${purchase ? '采购 · ' + esc(I.categoryName('cat0')) : income ? esc(I.categoryName(row.category)) : '支出'}</small>
+      ${details}${p.note ? `<p class="note">${esc(p.note)}</p>` : ''}
+      </div><div class="controls">
+        ${button('edit-entry', '编辑' + name, 'edit', 'only plain', attrs)}
+        ${button('delete-entry', '删除' + name, 'trash', 'only plain red', attrs)}
+      </div></div>`;
+  }
 
-    // 单价速查
-    var priceRows = '';
-    C.itemsOrder.forEach(function (id) {
-      var p = D.priceOf(id);
-      if (p == null) return;
-      var item = C.items[id];
-      priceRows += '<div class="price-row"><span>' + (item.emoji || '') + ' ' + U.esc(item.name) + '</span>' +
-        '<b>' + U.money(p) + ' / ' + item.unit + '</b></div>';
-    });
-    html += '<div class="card">' + UI.sectionTitle('price', '单价速查', '按最近一次购买计算') +
-      (priceRows || '<div class="muted small">还没有购买记录，先记一次就能算单价。</div>') +
-      (priceRows ? '<div class="fineprint">每勺蛋白粉 / 每份肌酸 / 每根鸭腿等，都按最近一次购买算。</div>' : '') +
-      '</div>';
+  function render(d) {
+    const rows = I.entries(), week = U.period(d, 'week'), month = U.period(d, 'month');
+    const w = I.totals(rows.filter(row => week.includes(row.date)));
+    const m = I.totals(rows.filter(row => month.includes(row.date)));
+    const { limit: budget, balance } = I.budget(d, w);
+    const today = U.todayISO();
+    const daysPassed = today < month[0] ? 0 : today >= month.at(-1) ? month.length : +today.slice(8);
+    const known = I.totals(rows.filter(row => month.includes(row.date) && row.date <= today)).shopping;
+    const range = U.period(d, filter);
+    const list = filter === 'all' ? rows : rows.filter(row => range.includes(row.date));
+    const history = list.slice(0, limit).map(entry).join('');
+    return `${UI.lead('生活账本', d, button('add-money', '记一笔', 'add', 'primary'))}
+      <div class="subnav">${button('new-purchase', '记采购', 'cart') + button('add-income', '记收入', 'add') +
+        button('categories', '分类', 'price')}</div>
+      <div class="columns ledger-grid">
+        <div class="stack">
+          <section class="panel feature">
+            ${heading('ledger', '本周余额', button('budget', '设置预算', 'edit', 'text mini'))}
+            <strong class="big">${budget == null ? '未设置预算' : amount(balance)}</strong>
+            <p class="hint">${U.rangeLabel(week[0], week.at(-1))}${budget == null ? '' : ' · 预算 ' + amount(budget)}</p>
+            ${budget > 0 ? `<progress aria-label="本周预算已用" value="${Math.min(w.expense || 0, budget)}" max="${budget}"></progress>` : ''}
+            <div class="stat-pair"><div><small>本周支出</small><strong>${w.expense == null && w.missing ? '未填写' : asMoney(w.expense)}</strong></div>
+              <div><small>本周收入</small><strong>${asMoney(w.income)}</strong></div></div>
+            ${w.missing ? `<p class="warning">有 ${w.missing} 笔采购金额未填写，余额暂未扣除。</p>` : ''}
+          </section>
+          <section class="panel">${heading('price', '本周支出分类')}
+            ${w.categories.map(c => `<div class="category">
+              <div class="split"><b>${esc(I.categoryName(c.category))}</b><span>${amount(c.amount)}</span></div>
+              ${w.expense && c.amount != null ? `<progress aria-label="分类支出占比" value="${c.amount}" max="${w.expense}"></progress>` : ''}
+              ${c.missing ? `<small>另有 ${c.missing} 笔金额未填写</small>` : ''}</div>`).join('') ||
+            UI.empty('receipt', '本周还没有支出记录')}
+          </section>
+          <section class="panel">
+            ${heading('cart', +d.slice(5, 7) + ' 月采购')}
+            <div class="stat-pair"><div><small>本月已填总额</small><strong>${m.shopping == null && m.missing ? '未填写' : asMoney(m.shopping)}</strong></div>
+              <div><small>日均 · 已过 ${daysPassed} 天</small><strong>${daysPassed && known != null ? amount(known / daysPassed) : '未记录'}</strong></div></div>
+            ${m.missing ? `<p class="hint">未包含 ${m.missing} 笔未填金额的采购。</p>` : ''}
+            <details data-state="prices"><summary>单价速查 ${icon('down')}</summary>
+              <p class="hint">按最近一次有价格的采购换算。</p>
+              ${C.itemsOrder.filter(id => !C.items[id].disabled).map(id =>
+                `<div class="split item"><span>${C.items[id].name}</span><span>${price(D.priceOf(id))} / ${C.items[id].unit}</span></div>`).join('')}
+            </details>
+          </section>
+        </div>
+        <section class="panel">${heading('receipt', '收支明细', `<small>${list.length} 笔</small>`)}
+          ${UI.segment('明细范围', { day: '当日', week: '本周', month: '本月', all: '全部' }, filter, 'filter-money')}
+          ${history || UI.empty('ledger', '这里还没有记录', '普通支出、收入和采购会一起显示。', button('add-money', '记一笔', 'add'))}
+          ${list.length > limit ? button('more-money', '查看更多', 'down', 'soft wide') : ''}
+        </section>
+      </div>`;
+  }
 
-    // 新增购买
-    html += '<div class="card">' + UI.sectionTitle('receipt', '记一次购买', '自动计算并更新库存') +
-      '<label class="field">物品' +
-        '<select id="lp-item" class="input"><option value="">选择物品</option>' +
-        C.itemsOrder.filter(function (id) { return !C.items[id].disabled; }).map(function (id) {
-          return '<option value="' + id + '">' + C.items[id].name + '</option>';
-        }).join('') +
-        '</select></label>' +
-      '<div class="field-hint" id="lp-unit">数量单位会随物品变化</div>' +
-      '<label class="field">购买日期<input type="date" id="lp-date" class="input" value="' + today + '"></label>' +
-      '<label class="field">在哪买<select id="lp-place" class="input">' +
-        PLACES.map(function (p) { return '<option value="' + p + '">' + (p || '（可不填）') + '</option>'; }).join('') +
-        '</select></label>' +
-      '<div class="two-col">' +
-        '<label class="field">总价 ¥<input type="number" step="0.01" id="lp-price" class="input" placeholder="如 300"></label>' +
-        '<label class="field">买了多少<input type="number" step="any" id="lp-qty" class="input" placeholder="如 30"></label>' +
-      '</div>' +
-      '<label class="field">备注<input type="text" id="lp-note" class="input" placeholder="可选"></label>' +
-      '<button class="btn btn-primary wide" data-action="add-purchase">记录购买（自动加库存）</button>' +
-      '</div>';
-
-    // 购买记录
-    html += '<div class="card">' + UI.sectionTitle('history', '购买记录', '按时间倒序');
-    var list = state.purchases.slice().sort(function (a, b) {
-      if (a.date === b.date) return 0;
-      return a.date < b.date ? 1 : -1;
-    });
-    if (!list.length) {
-      html += '<div class="muted small">还没有记录。</div>';
-    } else {
-      list.forEach(function (p) {
-        var item = C.items[p.itemId];
-        if (!item) return;
-        var priceTxt = p.totalPrice ? U.money(p.totalPrice) : '金额未填';
-        var unitTxt = p.unitPrice ? '单价 ' + U.money(p.unitPrice) + '/' + item.unit : '单价未录入';
-        html += '<div class="purchase-row">' +
-          '<div class="purchase-main">' +
-            '<div class="purchase-name">' + U.esc(item.name) +
-              (p.place ? ' <span class="pill">' + U.esc(p.place) + '</span>' : '') + '</div>' +
-            '<div class="muted small">' + U.esc(p.date) + ' · ' + U.num(p.totalQty) + ' ' + item.purchaseUnit +
-              ' · ' + priceTxt + ' · ' + unitTxt + '</div>' +
-            (p.note ? '<div class="muted small">' + U.esc(p.note) + '</div>' : '') +
-          '</div>' +
-          '<div class="purchase-ctrl">' +
-            '<button class="round" data-edit="' + p.id + '" aria-label="修改这笔' + U.esc(item.name) + '购买">改</button>' +
-            '<button class="round danger" data-del="' + p.id + '" aria-label="删除这笔' + U.esc(item.name) + '购买">删</button>' +
-          '</div>' +
-        '</div>';
-      });
+  Object.assign(A.actions, {
+    'filter-money'(b) { filter = b.dataset.value; limit = 12; A.redraw(); },
+    'more-money'() { limit += 12; A.redraw(); },
+    'add-money': (_, d) => ordinaryForm(d, null),
+    'add-income': (_, d) => ordinaryForm(d, null, 'income'),
+    'new-purchase': (_, d) => purchaseForm(A.route().page === 'inventory' ? U.todayISO() : d),
+    categories: categoryForm, budget: (_, d) => budgetForm(d),
+    'edit-entry'(b, d) {
+      const { kind, index } = b.dataset;
+      if (kind === 'purchase') purchaseForm(d, +index);
+      else ordinaryForm(d, +index);
+    },
+    'delete-entry'(b) {
+      const { kind, index } = b.dataset;
+      const key = kind === 'purchase' ? 'purchases' : 'money';
+      const row = S.get()[key][+index];
+      const message = row.date + ' · ' + amount(key === 'money' ? row.amount : row.totalPrice) +
+        (kind === 'purchase' ? '。将按盘点日期重算库存与支出。' : '。删除后将更新汇总。');
+      UI.confirm('删除这笔记录？', message, () => commit(s => {
+        s[key].splice(+index, 1);
+        if (kind === 'purchase') s.money = s.money.filter(m => m.purchaseId !== row.id);
+      }, '已删除一笔记录'), '删除', true);
     }
-    html += '</div>';
-
-    container.innerHTML = html;
-    bind(container);
-  }
-
-  function bind(container) {
-    var sel = container.querySelector('#lp-item');
-    var unitHint = container.querySelector('#lp-unit');
-    if (sel) sel.addEventListener('change', function () {
-      var id = sel.value;
-      if (!id) { unitHint.textContent = '数量单位会随物品变化'; return; }
-      var item = C.items[id];
-      unitHint.textContent = '数量单位：' + item.purchaseUnit +
-        (item.factor !== 1 ? '（自动换算：1 ' + item.purchaseUnit + ' = ' + item.factor + ' ' + item.unit + '）' : '');
-    });
-
-    var addBtn = container.querySelector('[data-action="add-purchase"]');
-    if (addBtn) addBtn.addEventListener('click', function () {
-      var id = container.querySelector('#lp-item').value;
-      var date = container.querySelector('#lp-date').value || U.todayISO();
-      var place = container.querySelector('#lp-place').value;
-      var price = parseFloat(container.querySelector('#lp-price').value);
-      var qty = parseFloat(container.querySelector('#lp-qty').value);
-      var note = container.querySelector('#lp-note').value.trim();
-      if (!id) { UI.toast('请选择物品'); return; }
-      if (isNaN(price) || price <= 0) { UI.toast('请输入总价'); return; }
-      if (isNaN(qty) || qty <= 0) { UI.toast('请输入购买数量'); return; }
-      var item = C.items[id];
-      var baseQty = qty * item.factor;
-      pushPurchase({
-        id: S.uid(), itemId: id, date: date, place: place,
-        totalPrice: U.round2(price), totalQty: qty, factor: item.factor,
-        baseQty: baseQty, unitPrice: U.round2(price / baseQty), note: note,
-        createdAt: Date.now()
-      });
-      UI.toast('已记录，库存已加');
-      render(container);
-      if (App.refreshChrome) App.refreshChrome();
-    });
-
-    container.querySelectorAll('[data-edit]').forEach(function (btn) {
-      btn.addEventListener('click', function () { openEdit(btn.getAttribute('data-edit'), container); });
-    });
-    container.querySelectorAll('[data-del]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-del');
-        UI.confirm('删除这笔记录？', '删除后这笔购买不再计入花费，库存也会相应减少。', function () {
-          S.get().purchases = S.get().purchases.filter(function (p) { return p.id !== id; });
-          S.save();
-          render(container);
-          if (App.refreshChrome) App.refreshChrome();
-        }, '删除');
-      });
-    });
-  }
-
-  function pushPurchase(p) { S.get().purchases.push(p); S.save(); }
-
-  function openEdit(pid, container) {
-    var state = S.get();
-    var p = state.purchases.find(function (x) { return x.id === pid; });
-    if (!p) return;
-    var item = C.items[p.itemId];
-    UI.openModal({
-      title: '修改：' + item.name,
-      body:
-        '<label class="field">购买日期<input type="date" id="ed-date" class="input" value="' + p.date + '"></label>' +
-        '<div class="two-col">' +
-          '<label class="field">总价 ¥<input type="number" step="0.01" id="ed-price" class="input" placeholder="可不填" value="' + (p.totalPrice != null ? p.totalPrice : '') + '"></label>' +
-          '<label class="field">数量(' + item.purchaseUnit + ')<input type="number" step="any" id="ed-qty" class="input" value="' + p.totalQty + '"></label>' +
-        '</div>' +
-        '<label class="field">在哪买<input type="text" id="ed-place" class="input" value="' + U.esc(p.place || '') + '"></label>' +
-        '<label class="field">备注<input type="text" id="ed-note" class="input" value="' + U.esc(p.note || '') + '"></label>',
-      actions: [
-        { label: '取消' },
-        { label: '保存', primary: true, onClick: function (root) {
-            var date = root.querySelector('#ed-date').value || p.date;
-            var price = parseFloat(root.querySelector('#ed-price').value);
-            var qty = parseFloat(root.querySelector('#ed-qty').value);
-            if (isNaN(qty) || qty <= 0) { UI.toast('数量无效'); return true; }
-            var hasPrice = isFinite(price) && price > 0;
-            var baseQty = qty * item.factor;
-            p.date = date;
-            p.totalQty = qty;
-            p.baseQty = baseQty;
-            p.totalPrice = hasPrice ? U.round2(price) : null;
-            p.unitPrice = hasPrice ? U.round2(price / baseQty) : null;
-            p.place = root.querySelector('#ed-place').value;
-            p.note = root.querySelector('#ed-note').value.trim();
-            S.save();
-            UI.toast('已更新');
-            render(container);
-            if (App.refreshChrome) App.refreshChrome();
-          } }
-      ]
-    });
-  }
-
-  App.views = App.views || {};
-  App.views.ledger = { render: render };
-})();
+  });
+  A.views.ledger = { render, purchaseForm };
+})(window.App);

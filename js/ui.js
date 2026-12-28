@@ -1,12 +1,39 @@
-/* ui.js — 通用组件：toast、弹窗 */
-(function () {
+/* 组件与表单。静态模板组合 HTML，所有属性、外来值与文本在边界转义。 */
+(function (App) {
   'use strict';
-  var App = window.App;
-
-  // 统一的线性图标，避免不同平台 emoji 造成视觉风格不一致。
+  const { utils: U, store: S } = App;
+  const { esc } = U;
+  App.views = {};
+  App.actions = Object.create(null);
   var ICONS = {
-    logo: '<path d="M12 21c5-3.8 8-7.7 8-12a8 8 0 0 0-16 0c0 4.3 3 8.2 8 12Z"/><path d="m8.5 11 2.2 2.2 4.8-5"/>',
-    today: '<rect x="4" y="3" width="16" height="18" rx="4"/><path d="M8 8h8M8 12h5M8 16h3"/>',
+    logo: '<path d="M2 14c4.5 0 4.5-8 9-8s4.5 8 9 8h2M2 19c4.5 0 4.5-8 9-8s4.5 8 9 8h2"/><circle cx="19" cy="5" r="2" fill="currentColor" stroke="none"/>',
+    today: '<path d="M2 16h20M6 20h12M5 12a7 7 0 0 1 14 0M12 2v1M4 5l1 1M20 5l-1 1"/>',
+    study: '<path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>',
+    health: '<path d="M2.4 9.2C1.6 3.6 8 1.2 12 6c4-4.8 10.4-2.4 9.6 3.2C21 13.9 16 18 12 21c-2.3-1.7-4.8-3.7-6.8-6M2 12h5l2.4-3 3 6 2.1-3H18"/>',
+    review: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7.5 16v-4M12 16V7M16.5 16V9.5"/>',
+    add: '<path d="M12 5v14M5 12h14"/>',
+    minus: '<path d="M5 12h14"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    left: '<path d="m15 6-6 6 6 6"/>',
+    right: '<path d="m9 6 6 6-6 6"/>',
+    arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    edit: '<path d="m16 4 4 4M3 21l4.8-1L21 6.8A2.8 2.8 0 0 0 17 3L4 16l-1 5Z"/>',
+    trash: '<path d="M3 6h18m-12 0V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
+    moon: '<path d="M20.7 14A9 9 0 0 1 10 3.3a9 9 0 1 0 10.7 10.7Z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    copy: '<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/>',
+    flag: '<path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/>',
+    undo: '<path d="M3 10h11a6 6 0 1 1 0 12M8 5l-5 5 5 5"/>',
+    skip: '<path d="M5 5v14l11-7L5 5Zm14 0v14"/>',
+    school: '<path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v6q6 5 12 0v-6m4-2v7"/>',
+    winter: '<path d="M12 2v20M3.34 7l17.32 10m-17.32 0L20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1 1-4m8 14 1-4 4-1M3 14l4 1 1 4m8-14 1 4 4 1"/>',
+    free: '<path d="M4 20c0-7 5-14 16-16 0 12-6 17-14 14m-2 2 10-10"/>',
+    lab: '<rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8m-4 0v-4m-4-9 3 2.5L8 13m5 0h3"/>',
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    sparkle: '<path d="M9.5 5 12 12l7 2.5-7 2.5-2.5 6L7 17l-6-2.5L7 12 9.5 5ZM19 1v7m-3.5-3.5h7"/>',
+    upload: '<path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M8 3v4M16 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>',
     inventory: '<path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7v10l8 4 8-4V7M12 11v10"/>',
     ledger: '<rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 8h10M7 12h4M7 16h4M16 12v5M14 14.5h4"/>',
@@ -32,110 +59,138 @@
     return '<svg class="icon ' + (className || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || ICONS.today) + '</svg>';
   }
 
-  function sectionTitle(name, title, caption) {
-    return '<h2><span class="section-icon">' + icon(name) + '</span><span>' + title + '</span>' + (caption ? '<span class="section-caption">' + caption + '</span>' : '') + '</h2>';
+
+  function data(values) {
+    return Object.entries(values).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  }
+  function button(act, label, ic = '', cls = 'soft', attrs = {}) {
+    return `<button type="button" class="btn ${cls}" data-act="${act}" ${data(attrs)}
+      aria-label="${esc(label)}">${ic ? icon(ic) : ''}${cls.includes('only') ? '' : esc(label)}</button>`;
+  }
+  function to(page, date) {
+    return '#' + page + (date && date !== U.todayISO() ? '/' + date : '');
+  }
+  function link(page, date, label, ic = '', cls = 'soft') {
+    return `<a href="${to(page, date)}" class="btn ${cls}" aria-label="${esc(label)}">
+      ${ic ? icon(ic) : ''}${cls.includes('only') ? '' : esc(label)}</a>`;
+  }
+  function heading(ic, name, actions = '') {
+    return `<div class="heading"><h2>${ic ? icon(ic) : ''}${esc(name)}</h2>${actions}</div>`;
+  }
+  function lead(name, d, action = '', note = '') {
+    return `<div class="lead"><div><h1>${esc(name)}</h1>${note ? `<p>${esc(note)}</p>` : ''}</div>
+      ${action}</div>${d ? dateNav(d) : ''}`;
+  }
+  function dateNav(d) {
+    const today = U.todayISO();
+    return `<div class="date-nav surface">
+      ${button('shift', '前一天', 'left', 'plain only', { n: -1 })}
+      ${button('choose-date', (d === today ? '今天 · ' : d.slice(0, 4) + ' 年 ') + U.md(d) + ' ' + U.weekdayCN(d), 'calendar', 'plain')}
+      ${d !== today ? button('now', '今天', '', 'text') : ''}
+      ${button('shift', '后一天', 'right', 'plain only', { n: 1 })}</div>`;
+  }
+  function empty(ic, title, caption = '', action = '') {
+    return `<div class="empty">${icon(ic)}<b>${esc(title)}</b>${caption ? `<p>${esc(caption)}</p>` : ''}${action}</div>`;
+  }
+  function field(key, label, value = '', type = 'text', extra = '') {
+    const options = type === 'date' ? 'min="1000-01-01" max="9999-12-31"' : '';
+    return `<label class="field"><span>${esc(label)}</span><input name="${key}" type="${type}"
+      value="${esc(value)}" ${options} ${extra}></label>`;
+  }
+  function number(key, name, n, max = 1440, step = 1, min = 0, required = false) {
+    return field(key, name, n, 'number',
+      `min="${min}" max="${max}" step="${step}" inputmode="${step === 1 ? 'numeric' : 'decimal'}" ${required ? 'required' : ''}`);
+  }
+  function area(key, label, value = '', rows = 3, placeholder = '') {
+    return `<label class="field"><span>${esc(label)}</span><textarea name="${key}" rows="${rows}"
+      placeholder="${esc(placeholder)}">${esc(value)}</textarea></label>`;
+  }
+  function options(values, current) {
+    const rows = Array.isArray(values) ? values : Object.entries(values);
+    return rows.map(([value, name]) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  }
+  function select(key, label, values, current) {
+    return `<label class="field"><span>${esc(label)}</span><select name="${key}">${options(values, current)}</select></label>`;
+  }
+  function check(key, name, checked = false, value = '1') {
+    return `<label class="check"><input type="checkbox" name="${key}" value="${esc(value)}"
+      ${checked ? 'checked' : ''}>${esc(name)}</label>`;
+  }
+  function value(s) { return s == null || s === '' ? null : Number(s); }
+  function required(s) {
+    if (!s.trim()) throw Error('请填写内容，不能只留空格。');
+    return s.trim();
+  }
+  function segment(name, values, current, act) {
+    return `<div class="segment" role="group" aria-label="${esc(name)}">${Object.entries(values).map(([v, label]) =>
+      `<button type="button" data-act="${act}" data-value="${esc(v)}" aria-pressed="${v === String(current)}">${esc(label)}</button>`).join('')}</div>`;
   }
 
-  var toastTimer = null;
-  function toast(msg, ms) {
-    var el = document.getElementById('toast');
-    if (!el) return;
-    el.textContent = msg;
+  let timer;
+  function toast(message) {
+    const el = document.getElementById('toast');
+    el.textContent = message;
     el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 3000);
+    clearTimeout(timer);
+    timer = setTimeout(() => el.classList.remove('show'), 3200);
   }
-
-  function modalRoot() { return document.getElementById('modal-root'); }
-
-  var lastFocused = null;
-  var keyHandler = null;
-
-  function focusables(root) {
-    return Array.prototype.slice.call(root.querySelectorAll(
-      'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
-    )).filter(function (n) { return !n.disabled && n.offsetParent !== null; });
+  const root = () => document.querySelector('#sheet');
+  function close() {
+    const dialog = root();
+    if (dialog.open) dialog.close();
+    document.body.classList.remove('locked');
   }
-
-  function closeModal() {
-    var root = modalRoot();
-    if (keyHandler) { document.removeEventListener('keydown', keyHandler); keyHandler = null; }
-    if (root) { root.innerHTML = ''; root.classList.remove('show'); }
-    document.body.style.overflow = '';
-    if (lastFocused && lastFocused.isConnected && lastFocused.focus) lastFocused.focus();
-    lastFocused = null;
+  function problem(e) {
+    const message = e.message || '暂时无法保存，请重试。';
+    const box = root().open ? root().querySelector('[role=alert]') : document.querySelector('#notice');
+    box.hidden = false;
+    box.textContent = message;
+    box.scrollIntoView({ block: 'nearest' });
   }
-
-  // opts: {title, body(html string), actions:[{label, primary, onClick}], dismissible, onMount(el)}
-  function openModal(opts) {
-    opts = opts || {};
-    var root = modalRoot();
-    if (!root) return;
-    if (!lastFocused) lastFocused = document.activeElement;
-    if (keyHandler) { document.removeEventListener('keydown', keyHandler); keyHandler = null; }
-
-    var actions = (opts.actions || []).map(function (a, i) {
-      return '<button class="btn ' + (a.primary ? 'btn-primary' : 'btn-ghost') + '" data-action-idx="' + i + '">' + a.label + '</button>';
-    }).join('');
-    root.innerHTML =
-      '<div class="overlay">' +
-      '<div class="modal" role="dialog" aria-modal="true" tabindex="-1"' +
-        (opts.title ? ' aria-labelledby="modal-title"' : ' aria-label="对话框"') + '>' +
-      (opts.title ? '<h3 class="modal-title" id="modal-title">' + opts.title + '</h3>' : '') +
-      '<div class="modal-body">' + (opts.body || '') + '</div>' +
-      (actions ? '<div class="modal-actions">' + actions + '</div>' : '') +
-      '</div></div>';
-    root.classList.add('show');
-    document.body.style.overflow = 'hidden';
-
-    var modal = root.querySelector('.modal');
-
-    var overlay = root.querySelector('.overlay');
-    if (opts.dismissible !== false) {
-      overlay.addEventListener('click', function (e) {
-        if (e.target === overlay) closeModal();
-      });
-    }
-
-    keyHandler = function (e) {
-      if (e.key === 'Escape' && opts.dismissible !== false) {
-        e.preventDefault();
-        closeModal();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      var f = focusables(modal);
-      if (!f.length) return;
-      var first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  function form({ title, body, submit = '保存', cancel = '取消', save, mount, danger = false, tools = '' }) {
+    const dialog = root();
+    dialog.innerHTML = `<form autocomplete="off">
+      <div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${button('close', '关闭', 'close', 'only plain')}</div>
+      <div class="sheet-content">${body}${tools ? `<div class="tools">${tools}</div>` : ''}</div>
+      <div class="sheet-foot"><p hidden role="alert" class="error"></p><div class="actions">
+      <button type="button" class="btn soft" data-act="close">${esc(cancel)}</button>
+      ${save ? `<button type="submit" class="btn ${danger ? 'danger' : 'primary'}">${esc(submit)}</button>` : ''}</div></div>
+    </form>`;
+    const el = dialog.querySelector('form');
+    el.onsubmit = e => {
+      e.preventDefault();
+      if (!save) return;
+      try {
+        const result = save(Object.fromEntries(new FormData(el)), el);
+        if (result !== false && el.isConnected) close();
+      } catch (err) { problem(err); }
     };
-    document.addEventListener('keydown', keyHandler);
-
-    (opts.actions || []).forEach(function (a, i) {
-      var btn = root.querySelector('[data-action-idx="' + i + '"]');
-      if (btn) btn.addEventListener('click', function () {
-        var keep = a.onClick ? a.onClick(root) : false;
-        // onClick 可能打开了新弹窗，此时不要关掉它。
-        if (!keep && modal.isConnected) closeModal();
-      });
-    });
-    if (opts.onMount) opts.onMount(root);
-
-    var initial = modal.querySelector('input, select, textarea') || focusables(modal)[0] || modal;
-    if (initial && initial.focus) initial.focus();
+    if (mount) mount(el);
+    document.body.classList.add('locked');
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector('.sheet-content').scrollTop = 0;
+    const focus = el.querySelector('[autofocus]') || el.querySelector('button');
+    focus.focus({ preventScroll: true });
+  }
+  function confirm(title, message, save, submit = '确认', danger = false) {
+    form({ title, body: `<p>${esc(message)}</p>`, save, submit, danger });
+  }
+  function commit(fn, message = '已保存', redraw = true) {
+    S.change(fn);
+    if (redraw) App.redraw();
+    if (message) toast(message);
+  }
+  function download(text, name, mime = 'application/json') {
+    const url = URL.createObjectURL(new Blob([text], { type: mime + ';charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
   }
 
-  function confirm(title, message, onYes, yesLabel) {
-    openModal({
-      title: title,
-      body: '<p class="muted">' + message + '</p>',
-      actions: [
-        { label: '取消' },
-        { label: yesLabel || '确定', primary: true, onClick: function () { onYes(); } }
-      ]
-    });
-  }
-
-  App.ui = { toast: toast, openModal: openModal, closeModal: closeModal, confirm: confirm, icon: icon, sectionTitle: sectionTitle };
-})();
+  App.ui = { icon, data, button, to, link, heading, lead, dateNav, empty, field, number, area,
+    options, select, check, value, required, segment, toast, form, confirm, close, problem, commit, download };
+})(window.App);

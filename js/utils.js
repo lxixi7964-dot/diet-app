@@ -89,7 +89,43 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  // 日期只在本地年月日之间转换。UTC 仅参与上面的日差计算。
+  function validDate(s) {
+    return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+      s >= '1000-01-01' && s <= '9999-12-31' && toISO(parseISO(s)) === s;
+  }
+
+  function weekStart(d) { return addDays(d, -((parseISO(d).getDay() + 6) % 7)); }
+  function monthStart(d, offset = 0) {
+    const date = parseISO(d);
+    date.setDate(1);
+    date.setMonth(date.getMonth() + offset);
+    return toISO(date);
+  }
+
+  function dates(start, count) {
+    return Array.from({ length: count }, (_, n) => addDays(start, n));
+  }
+
+  function period(d, unit) {
+    if (unit === 'week') return dates(weekStart(d), 7);
+    if (unit === 'month') {
+      const first = monthStart(d);
+      return dates(first, diffDays(first, monthStart(d, 1)));
+    }
+    return [d];
+  }
+
+  function md(d) { return +d.slice(5, 7) + '月' + +d.slice(8) + '日'; }
+  function shortDate(d) { return d.slice(5).replace('-', '/'); }
+  function rangeLabel(from, to) {
+    if (from.slice(0, 4) === to.slice(0, 4)) return from.slice(0, 4) + ' 年 ' + shortDate(from) + ' – ' + shortDate(to);
+    return from.replaceAll('-', '/') + ' – ' + to.replaceAll('-', '/');
+  }
+  function amount(n) { return n == null ? '未填写' : '¥' + n.toFixed(2); }
+
   App.utils = {
+    validDate, weekStart, monthStart, period, dates, md, shortDate, amount, rangeLabel,
     pad2: pad2, toISO: toISO, parseISO: parseISO, addDays: addDays, diffDays: diffDays,
     todayISO: todayISO, weekdayCN: weekdayCN, planStart: planStart, planDays: planDays, planEnd: planEnd,
     dayNumber: dayNumber, inPlan: inPlan,

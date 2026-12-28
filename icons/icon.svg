@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="bg" x1="72" y1="48" x2="430" y2="470" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2c2c2e"/>
-      <stop offset="1" stop-color="#111112"/>
+    <linearGradient id="sea" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#53bad4"/><stop offset="0.52" stop-color="#166898"/><stop offset="1" stop-color="#153d75"/>
     </linearGradient>
-    <linearGradient id="mark" x1="160" y1="130" x2="356" y2="370" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#dceeff"/>
+    <linearGradient id="foam" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#bceefb"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <path d="M256 395c91-69 146-140 146-217 0-80-65-133-146-133S110 98 110 178c0 77 55 148 146 217Z" fill="none" stroke="url(#mark)" stroke-width="28" stroke-linejoin="round"/>
-  <path d="m187 215 47 47 98-108" fill="none" stroke="#ffffff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="394" cy="112" r="30" fill="#0a84ff"/>
+  <rect width="512" height="512" rx="116" fill="url(#sea)"/>
+  <g fill="none" stroke="url(#foam)" stroke-width="36" stroke-linecap="round">
+    <path d="M83 284c78 0 78-143 156-143s78 143 156 143h34"/>
+    <path d="M83 376c78 0 78-143 156-143s78 143 156 143h34"/>
+  </g>
+  <circle cx="377" cy="129" r="35" fill="#ffe7b3"/>
 </svg>
