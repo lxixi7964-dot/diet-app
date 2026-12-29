@@ -1,10 +1,9 @@
 /* 通过浏览器输入协议派发触摸。测试与应用同样依靠 DOM 事件，不直接调用业务动作。 */
 'use strict';
 const { chromium } = require('playwright');
-const path = require('node:path');
 const assert = require('node:assert/strict');
-const { pathToFileURL } = require('node:url');
-const url = pathToFileURL(path.resolve(process.argv[2])).href;
+const serve = require('./serve.cjs');
+let url;
 const errors = [];
 const button = (p, name) => p.locator('[data-act="'+name+'"]').first();
 async function mid(node) {
@@ -13,14 +12,16 @@ async function mid(node) {
 }
 async function session(browser, width, height, reduced = false) {
   const context = await browser.newContext({ viewport:{width,height}, isMobile:true, hasTouch:true,
-    timezoneId:'Asia/Shanghai', locale:'zh-CN', offline:true, reducedMotion:reduced ? 'reduce':'no-preference' });
+    timezoneId:'Asia/Shanghai', locale:'zh-CN', reducedMotion:reduced ? 'reduce':'no-preference' });
   const p = await context.newPage();
   p.setDefaultTimeout(4000);
   await p.clock.setFixedTime(new Date('2026-12-29T08:30:00Z'));
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{ if (m.type()==='error') errors.push(m.text()); });
-  p.on('request',r=>{ if (r.url().split('#')[0]!==url) errors.push('unexpected request'); });
+  p.on('request',r=>{ if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push('unexpected request'); });
   await p.goto(url+'#today');
+  await p.waitForFunction(()=>navigator.serviceWorker.controller!=null);
+  await context.setOffline(true);
   await p.locator('.priorities .row-text').first().waitFor();
   const dev = await context.newCDPSession(p);
   const touch = (type,pt) => dev.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints:pt?[pt]:[]});
@@ -141,6 +142,8 @@ async function gestureSuite(browser, width, height) {
 }
 
 (async()=>{
+  const site = await serve();
+  url = site.url;
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,headless:true,args:['--disable-gpu']});
   try {
     for (const [w,h] of [[393,852],[320,568],[360,800]]) await gestureSuite(browser,w,h);
@@ -173,5 +176,5 @@ async function gestureSuite(browser, width, height) {
     await context.close();
     assert.deepEqual(errors,[]);
     console.log('✓ 减少动态下手势可用，0 页面错误，0 外部请求');
-  } finally { await browser.close(); }
+  } finally { site.server.close(); await browser.close(); }
 })().catch(e=>{console.error(e,errors);process.exitCode=1;});

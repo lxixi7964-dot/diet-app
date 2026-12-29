@@ -1,14 +1,10 @@
-/* 用隔离的 Chromium 配置直接打开交付的单文件。所有副本和记录都是临时的。 */
+/* 从本机测试服务器加载与正式站一致的文件。所有副本和记录都是临时的。 */
 'use strict';
 const fs = require('node:fs');
-const path = require('node:path');
-const os = require('node:os');
-const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const pack = require('./package-preview.cjs');
 const { legacy, key: liveKey, date } = require('./fixture.cjs');
-const previewKey = 'dailyRhythm.preview.lightblue.v22';
+const serve = require('./serve.cjs');
 const pages = ['today','study','health','ledger','review','inventory','calendar','settings','syllabus'];
 const result = { controls:0, pages:0, minWidth:Infinity, minHeight:Infinity, optics:[], errors:[], requests:[] };
 let browser, url;
@@ -22,7 +18,7 @@ const settle = (p) => p.evaluate(async () => {
 
 async function page(w, h, opts = {}, init = null) {
   const ctx = await browser.newContext({
-    viewport:{width:w,height:h}, offline:true, locale:'zh-CN', timezoneId:'Asia/Shanghai',
+    viewport:{width:w,height:h}, locale:'zh-CN', timezoneId:'Asia/Shanghai',
     isMobile:w<600, hasTouch:w<600, ...opts
   });
   const p = await ctx.newPage();
@@ -30,13 +26,15 @@ async function page(w, h, opts = {}, init = null) {
   p.on('pageerror', e => result.errors.push(e.stack || e.message));
   p.on('console', m => { if (m.type() === 'error') result.errors.push(m.text()); });
   p.on('request', req => {
-    if (req.url().split('#')[0] !== url && !req.url().startsWith('blob:')) result.requests.push(req.url().slice(0,100));
+    if (!req.url().startsWith(url) && !req.url().startsWith('blob:')) result.requests.push(req.url().slice(0,100));
   });
   if (init) await init(p);
   await p.goto(url+'#today/2027-01-12');
   await p.waitForSelector('[data-route=today]');
   await settle(p);
-  assert.equal(await p.evaluate(() => App.preview.inline && !App.preview.localServer), true);
+  assert.equal(await p.evaluate(() => App.config.STORAGE_KEY),liveKey);
+  await p.waitForFunction(()=>navigator.serviceWorker.controller!=null);
+  await ctx.setOffline(true);
   return p;
 }
 
@@ -83,7 +81,7 @@ async function layout() {
       await measure(p,w+' '+key);
     }
     await route(p,'today');
-    for (const item of ['mode','edit-focus','edit-event','add-money','preview-icon']) {
+    for (const item of ['mode','edit-focus','edit-event','add-money','app-icon']) {
       await action(p,item).click();
       await p.waitForSelector('#sheet[open]');
       await measure(p,w+' '+item);
@@ -91,7 +89,7 @@ async function layout() {
       await p.waitForSelector('#sheet[open]',{state:'hidden'});
     }
     if (w >= 760 && h > 450) {
-      await action(p,'preview-width').click();
+      await action(p,'toggle-width').click();
       await settle(p);
       assert.equal((await p.locator('#view').boundingBox()).width,342);
       assert.equal((await p.locator('#tabbar').boundingBox()).width,357);
@@ -100,23 +98,23 @@ async function layout() {
         await measure(p,w+' 手机宽度 '+key);
       }
       await route(p,'today');
-      await action(p,'preview-width').click();
+      await action(p,'toggle-width').click();
       await settle(p);
       assert.ok((await p.locator('#view').boundingBox()).width>600);
     }
     await p.context().close();
   }
-  console.log('✓ 直接断网打开、窄栏切换与 44px 触控检查',result.pages,'个页面或弹层',result.controls,'个控件',
+  console.log('✓ 缓存后断网、窄栏切换与 44px 触控检查',result.pages,'个页面或弹层',result.controls,'个控件',
     result.minWidth+'×'+result.minHeight);
 }
 
 
 async function storageBoundary() {
   const saved = legacy();
-  const known = { [liveKey]:JSON.stringify(saved), [liveKey+'.beforeImport']:'OLD_MARKER_1',
-    [liveKey+'.beforeGrowth']:'OLD_MARKER_2', 'some-other-app':'UNRELATED' };
+  const known = { 'dailyRhythm.preview.lightblue.v22':JSON.stringify(saved),
+    'dailyRhythm.preview.lightblue.v21':'older-preview', 'some-other-app':'UNRELATED' };
   const p = await page(393,852,{},async p => {
-    await p.addInitScript(({known,previewKey}) => {
+    await p.addInitScript(({known,liveKey}) => {
       const api = Storage.prototype, get = api.getItem, set = api.setItem;
       for (const [key, value] of Object.entries(known)) {
         if (get.call(localStorage, key) === null) set.call(localStorage, key, value);
@@ -128,18 +126,15 @@ async function storageBoundary() {
       for (const action of ['getItem','setItem','removeItem','clear']) {
         const original = api[action];
         api[action] = function(...args) {
-          if (!String(args[0]).startsWith(previewKey)) access.push([action,args[0]]);
+          if (!String(args[0]).startsWith(liveKey)) access.push([action,args[0]]);
           return original.apply(this,args);
         };
       }
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register = () => { throw Error('Unexpected worker registration'); };
-      }
-    },{ known,previewKey });
+    },{ known,liveKey });
   });
   const safe = async () => assert.deepEqual(await p.evaluate(() => window.checkIsolation()), {access:[],values:known});
   await safe();
-  assert.equal(await p.evaluate(() => App.config.STORAGE_KEY),previewKey);
+  assert.equal(await p.evaluate(() => App.config.STORAGE_KEY),liveKey);
   assert.equal(await p.evaluate(() => Object.keys(App.store.get().journals).length),0);
   assert.equal(await p.locator('#tabbar a').count(),5);
   for (const i of [1,2,3,4,0]) {
@@ -185,17 +180,19 @@ async function storageBoundary() {
   await safe();
   await p.context().close();
 
-  // 模拟禁用 Web Storage 的文件查看器，不允许写入其他来源。
-  const temp = await page(360,800,{},async p => p.addInitScript(() => {
-    Object.defineProperty(window,'localStorage',{get(){ throw new DOMException('disabled','SecurityError'); }});
-  }));
-  assert.ok(await temp.evaluate(() => App.preview.temporary));
-  await temp.locator('.priorities .tick').first().tap();
-  assert.equal(await temp.locator('.timeline .tick[aria-checked=true]').count(),1);
-  await temp.reload();
-  assert.equal(await temp.locator('.timeline .tick[aria-checked=true]').count(),0);
-  await temp.context().close();
-  console.log('✓ 主键及旧备份零读写，文件导入两次、导出、重置、库存及采购去重、禁用存储');
+  // 浏览器禁止持久存储时，阻止误写或丢失记录。
+  const ctx = await browser.newContext({viewport:{width:360,height:800},locale:'zh-CN'});
+  const temp = await ctx.newPage();
+  temp.on('pageerror', e=>result.errors.push(e.message));
+  await temp.addInitScript(() => {
+    Object.defineProperty(window,'localStorage',{get(){throw new DOMException('disabled','SecurityError');}});
+  });
+  await temp.goto(url);
+  await temp.locator('body[data-route=recovery]').waitFor();
+  assert.match(await temp.locator('main').innerText(),/无法读取本机记录/);
+  assert.equal(await temp.locator('[data-act=upgrade],[data-act=reset],[data-act=import]').count(),0);
+  await ctx.close();
+  console.log('✓ 预览键零读写，重复导入、导出、重置、库存与采购去重、禁用存储保护');
 }
 
 async function interactions() {
@@ -308,7 +305,7 @@ async function delta(p, a, b, width) {
 
 async function optics(p, level) {
   const bar = p.locator('#tabbar');
-  await p.evaluate(level => { App.preview.glass(level); scrollTo(0, 26); }, level);
+  await p.evaluate(level => { App.appearance.glass(level); scrollTo(0, 26); }, level);
   await p.waitForFunction(() => document.querySelector('#tabbar').dataset.optics === 'refraction');
   await p.waitForTimeout(360);
   const clip = await bar.boundingBox();
@@ -486,7 +483,7 @@ async function labels() {
   for (const colorScheme of ['light','dark']) {
     const p=await page(393,852,{colorScheme,reducedMotion:'reduce'});
     for(const level of ['regular','clear']) {
-      await p.evaluate(level=>App.preview.glass(level),level);
+      await p.evaluate(level=>App.appearance.glass(level),level);
       const low={};
       let frames=0;
       for (const key of ['today','study','health','ledger','review','inventory','calendar','settings','syllabus']) {
@@ -556,7 +553,7 @@ async function scrollTiming() {
   result.scroll=[];
   for (const level of ['regular','clear','opaque']) {
     const p=await page(393,852,{deviceScaleFactor:2});
-    await p.evaluate(level=>App.preview.glass(level),level);
+    await p.evaluate(level=>App.appearance.glass(level),level);
     await settle(p);
     const sample=await p.evaluate(async () => {
       const duration=[],long=[],source=document.querySelector('feImage');
@@ -592,30 +589,23 @@ async function scrollTiming() {
 
 
 async function main() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'dr-proof-'));
+  const site = await serve();
+  url = site.url;
   try {
-    const filename = process.argv[2] ? path.resolve(process.argv[2]) : path.join(tmp,'preview.html');
-    if (!process.argv[2]) pack(filename);
-    else {
-      const check = path.join(tmp,'check.html');
-      pack(check);
-      assert.ok(fs.readFileSync(filename).equals(fs.readFileSync(check)), '交付文件与当前源代码不一致');
-    }
-    url=pathToFileURL(filename).href;
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,headless:true,args:['--disable-gpu']});
     result.browser=browser.version();
     console.log('Chromium',result.browser);
     const tests = {layout, storageBoundary, interactions, opticsCheck, accessibility, largeText, labels, scrollTiming};
     for (const [name,run] of Object.entries(tests)) {
-      if (!process.argv[3] || process.argv[3]===name) await run();
+      if (!process.argv[2] || process.argv[2]===name) await run();
     }
     assert.deepEqual(result.errors,[]);
     assert.deepEqual(result.requests,[]);
-    console.log('✓ 本地文件 0 外部请求，0 页面错误，0 控制台错误');
-    if (process.env.PREVIEW_METRICS) fs.writeFileSync(process.env.PREVIEW_METRICS, JSON.stringify(result,null,2)+'\n');
+    console.log('✓ 本机站点 0 外部请求，0 页面错误，0 控制台错误');
+    if (process.env.VISUAL_METRICS) fs.writeFileSync(process.env.VISUAL_METRICS, JSON.stringify(result,null,2)+'\n');
   } finally {
     await browser?.close();
-    fs.rmSync(tmp,{recursive:true,force:true});
+    site.server.close();
   }
 }
 main().catch(e => {console.error(e, result.errors);process.exitCode=1;});

@@ -14,8 +14,8 @@ global.localStorage = {
   }
 };
 global.window = global;
-// 在独立测试进程注入内存磁盘，浏览器中的预览必须显式提供存储适配器。
-global.App = { preview:{ storage:global.localStorage } };
+// 在独立进程使用合成数据，避免接触真实浏览器存储。
+global.App = {};
 for (const file of ['config', 'utils', 'templates', 'store', 'domain', 'plans', 'insights', 'agenda', 'clock', 'cash']) {
   require('../js/' + file + '.js');
 }
@@ -27,12 +27,13 @@ beforeEach(() => {
   S.load();
 });
 
-test('a missing preview adapter cannot access the live storage even on script load failure', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../js/store.js'), 'utf8');
-  let read = false;
-  const window = { App: {}, get localStorage() { read = true; return global.localStorage; } };
-  assert.throws(() => require('node:vm').runInNewContext(source,{window}), /未加载试用存储/);
-  assert.equal(read,false);
+test('production keeps the original storage key and install identity', () => {
+  const get = f => fs.readFileSync(path.resolve(__dirname,'..',f),'utf8');
+  assert.equal(C.STORAGE_KEY,key);
+  assert.equal(JSON.parse(get('manifest.json')).id,'./');
+  assert.doesNotMatch(get('index.html'),/js\/preview|data-standalone-preview|preview\./);
+  assert.ok(get('js/app.js').includes("navigator.serviceWorker.register('./sw.js'"));
+  assert.match(get('js/appearance.js'),/A\.config\.STORAGE_KEY/);
 });
 
 test('fresh install never writes or manufactures activity during navigation', () => {

@@ -52,10 +52,17 @@
 
   function recovery() {
     const { error, original } = S.status();
+    if (error && original === null) return `<section class="panel recovery">
+      <div class="brand-icon" aria-hidden="true"></div>
+      <h1>无法读取本机记录</h1>
+      <p>${esc(error)}</p>
+      <p class="hint">请确认浏览器允许此站点存储数据，然后重新读取。请勿清除原有站点数据。</p>
+      ${button('reload', '重新读取', 'history', 'primary wide')}
+    </section>`;
     return `<section class="panel recovery">
       <div class="brand-icon">${icon('logo')}</div>
       <h1>${error ? '原始记录已保留' : '先备份，再升级'}</h1>
-      <p>${error ? esc(error) : '发现旧版饮食训练记录。请先下载原始 JSON，妥善保管。确认后才会写入个人成长管理 V2，并在本机保留一份升级前副本。'}</p>
+      <p>${error ? esc(error) : '发现旧版饮食训练记录。请关闭其他旧版页面，下载原始 JSON 并妥善保管。确认升级后，V2.2 会保留一份升级前副本。'}</p>
       <p class="hint">备份包含全部私人记录。当前还没有修改原数据。</p>
       ${original !== null ? button('raw-backup', '下载原始备份', 'backup', 'soft wide') : ''}
       ${error ? button('import', '选择有效备份恢复', 'upload', 'primary wide') +
@@ -74,20 +81,20 @@
           <section class="panel">
             ${heading('sun', '外观')}
             ${segment('外观', { auto: '跟随系统', light: '浅色', dark: '深色' }, s.theme, 'theme')}
-            ${A.preview.settings()}
+            ${A.appearance.settings()}
           </section>
           ${scheduleSettings(s, d)}
         </div>
         <div class="stack">
           <section class="panel">
             ${heading('backup', '备份与恢复')}
-            <p class="hint">此处只读写独立预览。请使用示例数据试用，勿导入真实日记。JSON 备份包含全部试用记录。</p>
+            <p class="hint">完整 JSON 包含日记、健康、账本和未结束的计时。请妥善保存。换设备或清除浏览器数据前建议先导出。</p>
             ${button('export', '导出完整 JSON', 'backup', 'primary wide')}
             ${button('import', '选择备份导入', 'upload', 'soft wide')}
             ${backupLinks()}
             ${button('journal-export', '导出全部私人日记', 'note', 'text wide')}
             <details data-state="reset"><summary>管理本机记录 ${icon('down')}</summary>
-              ${button('reset', '重置预览记录', 'trash', 'plain red wide')}
+              ${button('reset', '重置本机记录', 'trash', 'plain red wide')}
             </details>
           </section>
           <section class="panel">
@@ -102,10 +109,10 @@
           </section>
           <section class="panel">
             ${heading('privacy', '设备与隐私')}
-            <p>Daily Rhythm · 个人成长管理 V2 · 独立预览</p>
+            <p>Daily Rhythm · 个人成长管理 V2.2</p>
             <p class="hint">无需账号，无统计追踪或云同步。记录与本机备份均未加密。建议在个人设备上使用并定期导出。</p>
             <p class="hint" id="offline-state">${esc(A.offlineStatus())}</p>
-            ${!A.preview.localServer ? '' : A.canInstall() ? button('install', '安装到本机', 'add', 'soft wide') :
+            ${A.canInstall() ? button('install', '安装到本机', 'add', 'soft wide') :
               '<p class="hint">可在支持安装的浏览器菜单中选择「安装应用」或「添加到主屏幕」。</p>'}
           </section>
         </div>
@@ -164,6 +171,7 @@
     try {
       const raw = await file.text();
       const { state: data } = S.parse(raw);
+      const replacing = S.status().original != null;
       form({ title: '确认替换本机记录？', submit: '确认导入并替换', danger: true,
         body: `<p>文件包含 ${Object.keys(data.checkins).length} 天打卡、${data.purchases.length} 笔采购、
           ${data.money.length} 笔普通收支、${Object.keys(data.journals).length} 篇日记。</p>
@@ -174,7 +182,7 @@
         save() {
           S.importJSON(raw);
           A.redraw();
-          UI.toast('导入完成，原件可从设置下载');
+          UI.toast(replacing ? '导入完成，原件可从设置下载' : '导入完成');
         } });
     } catch (err) { importError(err); }
   }

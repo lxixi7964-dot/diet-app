@@ -63,5 +63,5 @@ body[data-route=syllabus] .lead h1 { font-size:min(1.47rem,10.7vw); text-wrap:ba
   body[data-route=syllabus] .lead h1 { font-size:min(1.47rem,10.7vw); text-wrap:balance; }
   .tile:first-child { padding-right:20px; }
   .tile:last-child { padding-left:20px; }
-  .preview-controls .controls { gap:5px; }
+  .display-controls .controls { gap:5px; }
 }

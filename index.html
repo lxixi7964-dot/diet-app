@@ -4,23 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
+  <meta name="application-version" content="2.2.0">
   <meta name="referrer" content="no-referrer">
   <title>Daily Rhythm · 个人成长管理</title>
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f1f5ff">
   <meta name="description" content="轻量的本地个人成长管理工具。安排日程、学习、饮食和训练，记录收支与复盘。">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/touch-180.png">
-  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg?v=2.2.0" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/touch-180.png?v=2.2.0">
+  <link rel="manifest" href="manifest.json?v=2.2.0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Daily Rhythm">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="css/app.css?v=2.2.0-preview.2">
-  <link rel="stylesheet" href="css/controls.css?v=2.2.0-preview.2">
-  <link rel="stylesheet" href="css/activity.css?v=2.2.0-preview.2">
-  <link rel="stylesheet" href="css/wide.css?v=2.2.0-preview.2" id="wide-layout" media="(min-width:760px)">
-  <link rel="stylesheet" href="css/phone.css?v=2.2.0-preview.2" id="phone-layout" media="(max-width:759.98px)">
-  <link rel="stylesheet" href="css/preferences.css?v=2.2.0-preview.2">
+  <link rel="stylesheet" href="css/app.css?v=2.2.0">
+  <link rel="stylesheet" href="css/controls.css?v=2.2.0">
+  <link rel="stylesheet" href="css/activity.css?v=2.2.0">
+  <link rel="stylesheet" href="css/wide.css?v=2.2.0" id="wide-layout" media="(min-width:760px)">
+  <link rel="stylesheet" href="css/phone.css?v=2.2.0" id="phone-layout" media="(max-width:759.98px)">
+  <link rel="stylesheet" href="css/preferences.css?v=2.2.0">
 </head>
 <body>
   <a class="skip" href="#view">跳到正文</a>
@@ -30,32 +31,32 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <input type="file" hidden accept="application/json,.json" id="import-file" aria-label="选择 JSON 备份">
-  <script src="js/config.js?v=2.2.0-preview.2"></script>
-  <script src="js/preview.js?v=2.2.0-preview.2"></script>
-  <script src="js/utils.js?v=2.2.0-preview.2"></script>
-  <script src="js/templates.js?v=2.2.0-preview.2"></script>
-  <script src="js/store.js?v=2.2.0-preview.2"></script>
-  <script src="js/domain.js?v=2.2.0-preview.2"></script>
-  <script src="js/plans.js?v=2.2.0-preview.2"></script>
-  <script src="js/insights.js?v=2.2.0-preview.2"></script>
-  <script src="js/ui.js?v=2.2.0-preview.2"></script>
-  <script src="js/agenda.js?v=2.2.0-preview.2"></script>
-  <script src="js/clock.js?v=2.2.0-preview.2"></script>
-  <script src="js/cash.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/focus.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/quick-entry.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/tasks.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/day.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/study.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/health.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/inventory.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/ledger.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/review.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/calendar.js?v=2.2.0-preview.2"></script>
-  <script src="js/views/settings.js?v=2.2.0-preview.2"></script>
-  <script src="js/lens.js?v=2.2.0-preview.2"></script>
-  <script src="js/motion.js?v=2.2.0-preview.2"></script>
-  <script src="js/gestures.js?v=2.2.0-preview.2"></script>
-  <script src="js/app.js?v=2.2.0-preview.2"></script>
+  <script src="js/config.js?v=2.2.0"></script>
+  <script src="js/appearance.js?v=2.2.0"></script>
+  <script src="js/utils.js?v=2.2.0"></script>
+  <script src="js/templates.js?v=2.2.0"></script>
+  <script src="js/store.js?v=2.2.0"></script>
+  <script src="js/domain.js?v=2.2.0"></script>
+  <script src="js/plans.js?v=2.2.0"></script>
+  <script src="js/insights.js?v=2.2.0"></script>
+  <script src="js/ui.js?v=2.2.0"></script>
+  <script src="js/agenda.js?v=2.2.0"></script>
+  <script src="js/clock.js?v=2.2.0"></script>
+  <script src="js/cash.js?v=2.2.0"></script>
+  <script src="js/views/focus.js?v=2.2.0"></script>
+  <script src="js/views/quick-entry.js?v=2.2.0"></script>
+  <script src="js/views/tasks.js?v=2.2.0"></script>
+  <script src="js/views/day.js?v=2.2.0"></script>
+  <script src="js/views/study.js?v=2.2.0"></script>
+  <script src="js/views/health.js?v=2.2.0"></script>
+  <script src="js/views/inventory.js?v=2.2.0"></script>
+  <script src="js/views/ledger.js?v=2.2.0"></script>
+  <script src="js/views/review.js?v=2.2.0"></script>
+  <script src="js/views/calendar.js?v=2.2.0"></script>
+  <script src="js/views/settings.js?v=2.2.0"></script>
+  <script src="js/lens.js?v=2.2.0"></script>
+  <script src="js/motion.js?v=2.2.0"></script>
+  <script src="js/gestures.js?v=2.2.0"></script>
+  <script src="js/app.js?v=2.2.0"></script>
 </body>
 </html>

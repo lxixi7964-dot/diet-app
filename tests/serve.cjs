@@ -10,9 +10,9 @@ function serve(port = 0, override) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (override?.(url.pathname, res)) return;
-    const name = url.pathname.slice('/rhythm-preview/'.length) || 'index.html';
+    const name = url.pathname.slice('/diet-app/'.length) || 'index.html';
     const match = /^(?:(?:css|icons|js|js\/views)\/[\w-]+\.(?:js|css|png|svg)|index\.html|manifest\.json|sw\.js)$/.test(name);
-    if (!url.pathname.startsWith('/rhythm-preview/') || !match || !fs.existsSync(path.join(root, name))) {
+    if (!url.pathname.startsWith('/diet-app/') || !match || !fs.existsSync(path.join(root, name))) {
       res.writeHead(404).end();
       return;
     }
@@ -21,7 +21,7 @@ function serve(port = 0, override) {
   });
   return new Promise(resolve => {
     server.listen(port, '127.0.0.1', () => resolve({
-      server, url: 'http://127.0.0.1:' + server.address().port + '/rhythm-preview/'
+      server, url: 'http://127.0.0.1:' + server.address().port + '/diet-app/'
     }));
   });
 }

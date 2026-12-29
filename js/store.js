@@ -1,7 +1,6 @@
 /* 同一 localStorage 主键。校验、迁移与导入先在内存完成，确认后才原子替换主键。 */
-(function (A, localStorage) {
+(function (A) {
   'use strict';
-  if (!localStorage) throw Error('未加载试用存储，已停止读取。请重新打开完整的预览文件。');
   const { config: C, utils: U, templates: T } = A;
   const KEY = C.STORAGE_KEY;
   const SCHEMA = 3;
@@ -261,4 +260,4 @@
 
   A.store = { revision: () => revision, defaults, normalize, load, get, parse, change, upgrade, backup, importJSON, exportJSON,
     reset, uid, isChecked, checkedAt, status: () => ({ pending, error, original }), SCHEMA };
-})(window.App, window.App.preview?.storage);
+})(window.App);

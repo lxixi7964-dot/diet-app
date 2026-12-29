@@ -1,13 +1,12 @@
-/* 用真实入口操作交付单文件。只固定系统日期、时间与模拟设备环境，所有记录均为合成。 */
+/* 从与正式站一致的本机子路径操作应用。只固定系统日期、时间与模拟设备环境，所有记录均为合成。 */
 'use strict';
 const { chromium } = require('playwright');
-const { pathToFileURL } = require('node:url');
-const { resolve } = require('node:path');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
-const url = pathToFileURL(resolve(process.argv[2])).href;
-const key = 'dailyRhythm.preview.lightblue.v22';
+const serve = require('./serve.cjs');
+let url;
+const key = 'dietTrainApp.v2';
 const date = '2026-12-29';
 const trap = '<img data-fake src=x onerror="alert(1)">';
 const errors = [];
@@ -32,16 +31,18 @@ async function localTime(p,clock,day = date) {
 }
 async function start(browser,width,height,mode='light',clock='16:30:00') {
   const context = await browser.newContext({
-    viewport:{width,height}, offline:true, locale:'zh-CN', timezoneId:'Asia/Shanghai',
+    viewport:{width,height}, locale:'zh-CN', timezoneId:'Asia/Shanghai',
     hasTouch:width<700, isMobile:width<700, reducedMotion:'reduce', colorScheme:mode
   });
   const p = await context.newPage();
   p.setDefaultTimeout(6000);
   p.on('console', msg => { if (msg.type()==='error') errors.push(msg.text()); });
   p.on('pageerror', e => errors.push(e.message));
-  p.on('request', r => { if (r.url().split('#')[0]!==url) errors.push('unexpected '+r.url().slice(0,90)); });
+  p.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push('unexpected '+r.url().slice(0,90)); });
   await p.clock.setFixedTime(new Date(date+'T'+clock+'+08:00'));
   await p.goto(url+'#today');
+  await p.waitForFunction(()=>navigator.serviceWorker.controller!=null);
+  await context.setOffline(true);
   await ready(p,'today');
   assert.equal(await state(p),null);
   return p;
@@ -347,10 +348,12 @@ async function keyboard(browser) {
 }
 
 (async()=>{
+  const site = await serve();
+  url = site.url;
   const browser = await chromium.launch({
     executablePath:process.env.CHROMIUM_EXECUTABLE_PATH, headless:true, args:['--disable-gpu']
   });
-  const group = process.argv[3];
+  const group = process.argv[2];
   try {
     console.log('Chromium',browser.version());
     if (!group || group==='agenda') await agenda(browser);
@@ -362,5 +365,5 @@ async function keyboard(browser) {
     if (!group || group==='keyboard') await keyboard(browser);
     assert.deepEqual(errors,[]);
     console.log('✓ '+audits+' 次 axe，'+targets+' 个操作目标，0 页面或控制台错误，0 外部请求');
-  } finally { await browser.close(); }
+  } finally { site.server.close(); await browser.close(); }
 })().catch(error=>{console.error(error,errors);process.exitCode=1;});

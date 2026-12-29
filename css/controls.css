@@ -187,7 +187,7 @@ fieldset { border: var(--hair) solid var(--line); border-radius: var(--small-r);
 
 
 /* 轻触、弹层进出及对比度。弹层关闭由原生 dialog 管理焦点。 */
-.brand-icon { width:58px; height:58px; background:url(../icons/icon.svg) center/cover; border-radius:24%; }
+.brand-icon { width:58px; height:58px; background:url(../icons/icon.svg?v=2.2.0) center/cover; border-radius:24%; }
 .brand-icon>.icon { display:none; }
 #sheet { --arrive:translateY(10px) scale(.982); opacity:0; transform:var(--arrive); }
 #sheet[open] { opacity:1; transform:none; }

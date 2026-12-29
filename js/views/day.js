@@ -78,7 +78,7 @@
             <span><b>${d === U.todayISO() ? '回顾今天' : '回顾这一天'}</b>
             <small>${S.get().journals[d] ? '继续写复盘' : '写下收获，或生成复盘文本'}</small></span>${icon('right')}</a>
         </div>
-      </div>${A.preview.footer()}`;
+      </div>${A.appearance.footer()}`;
   }
 
   A.actions['edit-focus'] = (_, d) => {

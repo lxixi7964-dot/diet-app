@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { legacy, date } = require('./fixture.cjs');
-const key = 'dailyRhythm.preview.lightblue.v22';
+const key = 'dietTrainApp.v2';
 const serve = require('./serve.cjs');
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const snapshots = process.env.SCREENSHOT_DIR;
@@ -457,7 +457,7 @@ async function offline(p, url) {
   const data = await p.evaluate(async () => {
     const key = (await caches.keys()).find(k => k.startsWith('daily-rhythm:'));
     const cache = await caches.open(key);
-    const manifest = await (await cache.match('./manifest.json')).json();
+    const manifest = await (await cache.match('./manifest.json', {ignoreSearch:true})).json();
     const names = (await cache.keys()).map(k => k.url);
     return { names, scope: (await navigator.serviceWorker.ready).scope, manifest };
   });
@@ -465,6 +465,8 @@ async function offline(p, url) {
   assert.ok(data.names.every(n => n.startsWith(url)));
   assert.equal(data.names.length, 40);
   assert.equal(data.manifest.display, 'standalone');
+  assert.equal(data.manifest.id, './');
+  assert.ok(data.names.every(n => n.endsWith('?v=' + require('../package.json').version)));
   await p.context().setOffline(true);
   await p.reload({ waitUntil: 'domcontentloaded' });
   await route(p, 'today');
@@ -523,12 +525,12 @@ async function upgradeWorker(browser) {
       return true;
     }
     if (!old) return false;
-    if (name === '/rhythm-preview/sw.js') {
+    if (name === '/diet-app/sw.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' });
       res.end("self.oninstall=e=>e.waitUntil(caches.open('diet-app-v10-restart-20261228').then(c=>c.addAll(['./','index.html'])));self.onactivate=e=>e.waitUntil(clients.claim());self.onfetch=e=>e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));");
       return true;
     }
-    if (['/rhythm-preview/', '/rhythm-preview/index.html'].includes(name)) {
+    if (['/diet-app/', '/diet-app/index.html'].includes(name)) {
       res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
       res.end('<!doctype html><h1>old test shell</h1>');
       return true;
@@ -587,7 +589,7 @@ async function upgradeWorker(browser) {
     assert.ok(!diagnostics.some(row => !Array.isArray(row) || typeof row[1] !== 'number'), JSON.stringify(diagnostics));
     const caches = await next.evaluate(() => window.caches.keys());
     assert.ok(caches.includes('unrelated-app'));
-    assert.ok(caches.includes('diet-app-v10-restart-20261228'));
+    assert.ok(!caches.includes('diet-app-v10-restart-20261228'));
     assert.equal(await raw(next), JSON.stringify(legacy()));
     await act(next, 'upgrade').click();
     await route(next, 'today');

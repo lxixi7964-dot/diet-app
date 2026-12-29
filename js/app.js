@@ -101,9 +101,6 @@
   }
 
   function offlineStatus() {
-    if (!A.preview.localServer) return A.preview.temporary ?
-      '当前浏览器不允许持久存储。试用内容只会保留到关闭页面。' :
-      '独立预览文件，可断网打开。试用记录与正式应用分开存放。';
     if (!('serviceWorker' in navigator) || swFailed) return '暂时无法启用离线缓存，请检查 HTTPS 或重新联网。';
     if (waiting) return '更新已就绪。关闭此应用的所有窗口后重新打开即可切换。';
     return ready ? '已缓存本版本，可以离线打开。' : '正在准备离线缓存…';
@@ -113,7 +110,7 @@
     if (label) label.textContent = offlineStatus();
   }
   async function register() {
-    if (!A.preview.localServer || !('serviceWorker' in navigator)) return;
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
     try {
       const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
       const changed = () => {
@@ -144,9 +141,9 @@
 
   Object.assign(A.actions, {
     close: UI.close,
-    glass: b => A.preview.glass(b.dataset.value, true),
-    'preview-icon': A.preview.showIcon,
-    'preview-width': A.preview.toggleWidth,
+    glass: b => A.appearance.glass(b.dataset.value, true),
+    'app-icon': A.appearance.showIcon,
+    'toggle-width': A.appearance.toggleWidth,
     theme: b => UI.commit(s => { s.theme = b.dataset.value; }, '已更新外观'),
     'toggle-theme': () => UI.commit(s => { s.theme = theme() ? 'light' : 'dark'; }, ''),
     now: () => go(route().page, U.todayISO()),
@@ -211,7 +208,6 @@
     window.addEventListener('pageshow', syncTime);
     system.addEventListener?.('change', () => { if (S.get().theme === 'auto') render(); });
     render();
-    if (A.preview.temporary) UI.toast('临时试用，关闭后不保留记录');
     updateDay();
     register();
   });

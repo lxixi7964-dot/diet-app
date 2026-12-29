@@ -1,4 +1,4 @@
-/* Daily Rhythm · 本地浅蓝预览。内容层开放，悬浮材质只属于控件层。 */
+/* Daily Rhythm · 个人成长管理 V2.2。内容层开放，悬浮材质只属于控件层。 */
 :root {
   color-scheme: light;
   --bg: #f1f6ff;
@@ -305,14 +305,14 @@ progress::-moz-progress-bar { border-radius:10px; background:var(--bright); }
 .quick-review b { font-size:1.125rem; }
 .quick-review small { margin-top:4px; }
 .quick-review .icon { color:var(--quiet); width:19px; }
-.preview-controls { border-top:var(--hair) solid var(--line); padding-top:15px; margin-top:2px; }
-.preview-controls h2 { font-size:1.06rem; font-weight:600; }
-.preview-controls .controls { margin-right:-10px; }
-.preview-controls .segment, .glass-options .segment { margin:9px 0 15px; }
-.preview-info { margin-top:22px; }
+.display-controls { border-top:var(--hair) solid var(--line); padding-top:15px; margin-top:2px; }
+.display-controls h2 { font-size:1.06rem; font-weight:600; }
+.display-controls .controls { margin-right:-10px; }
+.display-controls .segment, .glass-options .segment { margin:9px 0 15px; }
+.app-info { margin-top:22px; }
 .glass-options { margin-top:16px; }
 .icon-sample { display:flex; gap:12px; align-items:center; width:100%; padding:6px 0; font-size:1rem; color:var(--ink); }
-.icon-sample::before, .icon-art { content:""; display:block; width:var(--size,44px); height:var(--size,44px); border-radius:24%; background:url(../icons/icon.svg) center/cover; }
+.icon-sample::before, .icon-art { content:""; display:block; width:var(--size,44px); height:var(--size,44px); border-radius:24%; background:url(../icons/icon.svg?v=2.2.0) center/cover; }
 .icon-sample>.icon { margin-left:auto; width:18px; color:var(--quiet); }
 .icon-name,.large-icon { text-align:center; font-weight:600; }
 .large-icon .icon-art { --size:112px; margin:auto; box-shadow:var(--shadow); }
