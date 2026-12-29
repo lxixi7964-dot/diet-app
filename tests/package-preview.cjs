@@ -29,8 +29,8 @@ function pack(out) {
     scripts.push('/* ' + file + ' */\n' + source);
     return '';
   });
-  assert.equal(sheets.length, 5);
-  assert.equal(scripts.length, 22);
+  assert.equal(sheets.length, 6);
+  assert.equal(scripts.length, 27);
   assert.doesNotMatch(html, /<script|<link rel="stylesheet"|<link rel="manifest"/i);
   const compiled = '\n' + scripts.join('\n;\n');
   // 只有本文件的脚本能运行。CSS 保留可变的无障碍、导航与图表样式。
@@ -40,7 +40,7 @@ function pack(out) {
     .replace('</body>', () => '<script>' + compiled + '</script>\n</body>');
   assert.match(html, /data-standalone-preview/);
   assert.match(html, /script-src 'sha256-/);
-  assert.match(html, /dailyRhythm\.preview\.lightblue\.v21/);
+  assert.match(html, /dailyRhythm\.preview\.lightblue\.v22/);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, html);
   return { name: path.basename(out), bytes: Buffer.byteLength(html), sha256: sum(html) };

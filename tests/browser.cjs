@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { legacy, date } = require('./fixture.cjs');
-const key = 'dailyRhythm.preview.lightblue.v21';
+const key = 'dailyRhythm.preview.lightblue.v22';
 const serve = require('./serve.cjs');
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const snapshots = process.env.SCREENSHOT_DIR;
@@ -359,7 +359,7 @@ async function healthAndMoney(p) {
   assert.equal(await stock(), 20);
   await act(p, 'add-money').click();
   await fill(p, 'amount', '3.35');
-  await select(p, 'category', 'cat2');
+  await dialog(p).locator('[data-category=cat2]').click();
   await fill(p, 'note', 'TEST_FARE');
   await submit(p);
   await act(p, 'add-income').click();
@@ -463,7 +463,7 @@ async function offline(p, url) {
   });
   assert.equal(data.scope, url);
   assert.ok(data.names.every(n => n.startsWith(url)));
-  assert.equal(data.names.length, 34);
+  assert.equal(data.names.length, 40);
   assert.equal(data.manifest.display, 'standalone');
   await p.context().setOffline(true);
   await p.reload({ waitUntil: 'domcontentloaded' });

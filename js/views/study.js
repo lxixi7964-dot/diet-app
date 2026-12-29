@@ -48,6 +48,7 @@
               <div><small>累计完成任务</small><strong>${done} 项</strong></div>
             </div>
             <progress aria-label="阶段目标进度" max="${goalsForTrack.length || 1}" value="${completed}"></progress>
+            ${A.focusUI.launch(track)}
             ${track === 'pte' ? `<p class="hint">${T.boundaries}</p>` : ''}
           </section>
           <section class="panel">${heading('clock', U.md(d) + ' 的安排',

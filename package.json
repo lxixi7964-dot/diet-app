@@ -1,14 +1,14 @@
 {
   "name": "daily-rhythm-local",
-  "version": "2.1.0-preview.3",
+  "version": "2.2.0-preview.2",
   "private": true,
   "description": "本地个人成长管理 PWA，Node.js 仅用于开发与测试",
   "scripts": {
     "preview": "node tests/serve.cjs",
     "test": "node --test tests/domain.test.cjs",
     "test:browser": "node tests/browser.cjs",
-    "pack:preview": "node tests/package-preview.cjs Daily-Rhythm-V2.1.html",
-    "test:preview": "npm run pack:preview && node tests/preview.cjs Daily-Rhythm-V2.1.html && node tests/touch.cjs Daily-Rhythm-V2.1.html"
+    "pack:preview": "node tests/package-preview.cjs Daily-Rhythm-V2.2.html",
+    "test:preview": "npm run pack:preview && node tests/preview.cjs Daily-Rhythm-V2.2.html && node tests/touch.cjs Daily-Rhythm-V2.2.html && node tests/activity.cjs Daily-Rhythm-V2.2.html"
   },
   "devDependencies": {
     "axe-core": "4.10.3",

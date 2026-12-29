@@ -1,16 +1,17 @@
 /* 一次安装一个完整的静态版本。更新默认等待旧窗口关闭，避免混用脚本。 */
-const VERSION = '2.1.0-preview.3';
+const VERSION = '2.2.0-preview.2';
 const PREFIX = 'daily-rhythm:preview:' + self.registration.scope + ':';
 const CACHE = PREFIX + VERSION;
 const SCRIPTS = [
   'config', 'preview', 'utils', 'templates', 'store', 'domain', 'plans', 'insights', 'ui',
+  'agenda', 'clock', 'cash', 'views/focus', 'views/quick-entry',
   'views/tasks', 'views/day', 'views/study', 'views/health', 'views/inventory',
   'views/ledger', 'views/review', 'views/calendar', 'views/settings', 'lens', 'motion', 'gestures', 'app'
 ];
 const ASSETS = [
   'index.html', 'manifest.json', 'icons/icon.svg', 'icons/touch-180.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
-  ...['app','controls','wide','phone','preferences'].map(file => 'css/' + file + '.css?v=' + VERSION),
+  ...['app','controls','activity','wide','phone','preferences'].map(file => 'css/' + file + '.css?v=' + VERSION),
   ...SCRIPTS.map(file => 'js/' + file + '.js?v=' + VERSION)
 ].map(file => new URL(file, self.registration.scope).href);
 

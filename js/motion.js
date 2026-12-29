@@ -93,6 +93,23 @@
       animate(view.querySelector('.day-tools h1 button'), [{ opacity:.45 }, { opacity:1 }], 205);
     }
   }
+  // 计时设置、表盘和核对共用一个原生 dialog。只对这一小块表单调整高度，
+  // 避免缩放文字或每帧测量布局，退出和系统减弱动态仍由原路径处理。
+  function swapSheet(form, previousHeight) {
+    if (reduce.matches) return;
+    if (previousHeight) {
+      const height = form.offsetHeight;
+      if (Math.abs(height - previousHeight) > 5) {
+        animate(form,[{ height:previousHeight+'px' }, { height:height+'px' }],285);
+      }
+    }
+    animate(form.querySelector('.sheet-content'), [
+      { opacity:.25, transform:'translateY(8px)' }, { opacity:1, transform:'none' }
+    ],215);
+    const dial = form.querySelector('.dial');
+    if (dial) animate(dial,[{ transform:'scale(.94)' },{ transform:'none' }],355,spring);
+  }
+
   function tick(button) {
     if (reduce.matches) return;
     const { act, id, date, task } = button.dataset;
@@ -126,6 +143,6 @@
       { transform:'none' }], 520);
     ui.toast('三件要事都完成了');
   }
-  A.motion = { pages, navigation, select, indexOf, animate, transition, segmentPositions, moveSegments,
+  A.motion = { pages, navigation, select, indexOf, animate, transition, segmentPositions, moveSegments, swapSheet,
     tick, complete, celebrate, reduced: () => reduce.matches };
 })(window.App);

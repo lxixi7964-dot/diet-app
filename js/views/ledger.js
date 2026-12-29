@@ -9,13 +9,13 @@
   const price = p => p == null || p <= 0 ? '未填写' : p < 0.01 ? '低于 ¥0.01' : amount(p);
   let filter = 'week', limit = 12;
 
-  function ordinaryForm(d, index, initial = 'expense') {
-    const record = index == null ? {} : S.get().money[index];
-    form({ title: index == null ? '记一笔' : '编辑收支', body:
-      select('kind', '收支类型', { expense: '支出', income: '收入' }, record.kind || initial) +
+  function editOrdinary(d, index) {
+    const record = S.get().money[index];
+    form({ title: '编辑收支', body:
+      select('kind', '收支类型', { expense: '支出', income: '收入' }, record.kind) +
       field('amount', '金额（元）', record.amount, 'number',
         'inputmode="decimal" min="0.01" max="99999999.99" step="0.01" placeholder="0.00" required autofocus') +
-      `<div class="pair">${select('category', '分类', categories(), record.category || (initial === 'income' ? 'cat3' : 'cat0'))}
+      `<div class="pair">${select('category', '分类', categories(), record.category)}
         ${field('date', '日期', record.date || d, 'date', 'required')}</div>` +
       field('note', '备注 · 可选', record.note) +
       '<p class="hint">要同步增加食材库存，请改用「记采购」。同一笔采购只需录一次。</p>',
@@ -23,8 +23,7 @@
         commit(s => {
           const row = { ...record, id: record.id || S.uid(), date: f.date, amount: U.round2(+f.amount),
             kind: f.kind, category: f.category, note: f.note.trim(), createdAt: record.createdAt ?? Date.now() };
-          if (index == null) s.money.push(row);
-          else s.money[index] = row;
+          s.money[index] = row;
         }, '已保存' + (f.kind === 'income' ? '收入 ' : '支出 ') + amount(+f.amount));
         if (f.date !== d && A.route().page === 'ledger') A.go('ledger', f.date);
       } });
@@ -119,6 +118,7 @@
       <small>${row.date} · ${purchase ? '采购 · ' + esc(I.categoryName('cat0')) : income ? esc(I.categoryName(row.category)) : '支出'}</small>
       ${details}${p.note ? `<p class="note">${esc(p.note)}</p>` : ''}
       </div><div class="controls">
+        ${purchase || p.purchaseId ? '' : button('repeat-entry', '再记一笔'+name, 'repeat', 'only plain', attrs)}
         ${button('edit-entry', '编辑' + name, 'edit', 'only plain', attrs)}
         ${button('delete-entry', '删除' + name, 'trash', 'only plain red', attrs)}
       </div></div>`;
@@ -179,14 +179,14 @@
   Object.assign(A.actions, {
     'filter-money'(b) { filter = b.dataset.value; limit = 12; A.redraw(); },
     'more-money'() { limit += 12; A.redraw(); },
-    'add-money': (_, d) => ordinaryForm(d, null),
-    'add-income': (_, d) => ordinaryForm(d, null, 'income'),
+    'add-money': (_, d) => A.quickEntry.form(d, 'expense'),
+    'add-income': (_, d) => A.quickEntry.form(d, 'income'),
     'new-purchase': (_, d) => purchaseForm(A.route().page === 'inventory' ? U.todayISO() : d),
     categories: categoryForm, budget: (_, d) => budgetForm(d),
     'edit-entry'(b, d) {
       const { kind, index } = b.dataset;
       if (kind === 'purchase') purchaseForm(d, +index);
-      else ordinaryForm(d, +index);
+      else editOrdinary(d, +index);
     },
     'delete-entry'(b) {
       const { kind, index } = b.dataset;

@@ -36,3 +36,6 @@
   .preview-controls .segment button { font-size:.84rem; }
   .preview-info .icon-sample { gap:7px; }
 }
+
+/* 双栏时右侧已有同屏复盘入口。 */
+.dashboard .evening-entry { display:none; }

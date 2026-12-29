@@ -1,7 +1,7 @@
 /* 只供本地试用。与正式应用隔离，甚至在同一个 origin 也不读正式键。 */
 (function (A) {
   'use strict';
-  const key = 'dailyRhythm.preview.lightblue.v21';
+  const key = 'dailyRhythm.preview.lightblue.v22';
   A.config.STORAGE_KEY = key;
   const inline = document.documentElement.hasAttribute('data-standalone-preview');
   const localServer = !inline && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) &&
@@ -67,7 +67,7 @@
         ${control()}
         <div class="preview-info">
           <button type="button" data-act="preview-icon" class="icon-sample">
-          <span><b lang="en">Daily Rhythm</b><small>${temporary ? '临时试用，关闭后不保留' : 'V2.1 · 记录仅存本机'}</small></span>${A.ui.icon('right')}</button>
+          <span><b lang="en">Daily Rhythm</b><small>${temporary ? '临时试用，关闭后不保留' : 'V2.2 · 记录仅存本机'}</small></span>${A.ui.icon('right')}</button>
         </div>
       </section>`;
   }

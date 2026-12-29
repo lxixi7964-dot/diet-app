@@ -7,6 +7,14 @@
   App.actions = Object.create(null);
   var ICONS = {
     logo: '<path d="M2 14c4.5 0 4.5-8 9-8s4.5 8 9 8h2M2 19c4.5 0 4.5-8 9-8s4.5 8 9 8h2"/><circle cx="19" cy="5" r="2" fill="currentColor" stroke="none"/>',
+    stopwatch: '<circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v3.7m6 2.5L20 6m-8 8 3-4.1"/><circle cx="12" cy="14" r=".7"/>',
+    play: '<path fill="currentColor" stroke="none" d="M6.1 4.6c0-1.6 1.5-2.4 2.9-1.6L21 10.4c1.4.8 1.4 2.4 0 3.2L9 21c-1.4.8-2.9 0-2.9-1.6Z"/>',
+    pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="3.5" fill="currentColor" stroke="none"/>',
+    bag: '<path d="M4 8h16l1 11q0 2-2 2H5q-2 0-2-2L4 8Zm4 2V7a4 4 0 1 1 8 0v3"/>',
+    transit: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18l-2 3m10-3 2 3M9 14.5h.1m5.9 0h.1"/>',
+    backspace: '<path d="m2 12 6-7h12q2 0 2 2v10q0 2-2 2H8Zm9-3 6 6m0-6-6 6"/>',
+    repeat: '<path d="M4 11V9q0-3 3-3h13m-3-3 3 3-3 3m3 4v2q0 3-3 3H4m3-3-3 3 3 3"/>',
     phone: '<rect x="5.5" y="2" width="13" height="20" rx="3.1"/><path d="M10 18.8h4"/>',
     wide: '<rect x="2" y="4" width="20" height="14" rx="2.8"/><path d="M8 21h8m-4-3v3"/>',
     today: '<rect x="2.9" y="5" width="18.2" height="16.5" rx="2.9"/><path d="M7.2 2.4v4M16.8 2.4v4M3.1 9.7h17.8"/>',
@@ -174,6 +182,8 @@
   function form({ title, body, anchor, layout, submit = '保存', cancel = '取消', save, mount, danger = false, tools = '' }) {
     const dialog = root();
     const swapped = dialog.open;
+    const resizeTimer = swapped && (layout === 'timer' || layout === 'save-focus');
+    const previousHeight = resizeTimer && !App.motion.reduced() ? dialog.querySelector('form').offsetHeight : 0;
     dialog.dataset.layout = layout || 'sheet';
     delete dialog.dataset.dirty;
     if (anchor) placeModeMenu();
@@ -196,8 +206,7 @@
     if (mount) mount(el);
     document.body.classList.add('locked');
     if (!swapped) dialog.showModal();
-    else App.motion.animate(el.querySelector('.sheet-content'), [
-      { opacity:.3, transform:'translateY(8px)' }, { opacity:1, transform:'none' }], 210);
+    else App.motion.swapSheet(el,previousHeight);
     dialog.querySelector('.sheet-content').scrollTop = 0;
     const focus = el.querySelector('[autofocus]') || el.querySelector('button');
     focus.focus({ preventScroll: true });

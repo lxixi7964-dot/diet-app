@@ -16,7 +16,7 @@ global.localStorage = {
 global.window = global;
 // 在独立测试进程注入内存磁盘，浏览器中的预览必须显式提供存储适配器。
 global.App = { preview:{ storage:global.localStorage } };
-for (const file of ['config', 'utils', 'templates', 'store', 'domain', 'plans', 'insights']) {
+for (const file of ['config', 'utils', 'templates', 'store', 'domain', 'plans', 'insights', 'agenda', 'clock', 'cash']) {
   require('../js/' + file + '.js');
 }
 const { config: C, store: S, utils: U, domain: D, plans: P, insights: I } = App;
@@ -490,4 +490,181 @@ test('frozen portions survive later recipe changes, are deduplicated and are cle
     C.meals.low[0] = original;
     C.supplements[0] = supplement;
   }
+});
+
+const { agenda, cash, focusClock: F } = App;
+const sessionDate = '2026-12-29';
+const start = new Date(2026, 11, 29, 17, 0, 0).getTime();
+const learningId = () => P.view(sessionDate).events.find(row => row.track === 'hcip').id;
+const minute = 60 * 1000;
+
+test('local agenda advances through open plans, never treats skipped or unscheduled tasks as active', () => {
+  const rows = [
+    { id:'untimed', status:'pending', time:'', minutes:50 },
+    { id:'later', status:'pending', time:'12:00', minutes:null },
+    { id:'before', status:'done', time:'09:00', minutes:90 },
+    { id:'first', status:'pending', time:'10:00', minutes:40 },
+    { id:'skip', status:'skipped', time:'10:15', minutes:60 },
+    { id:'moved', status:'deferred', time:'11:20', minutes:60 }
+  ];
+  const original = structuredClone(rows);
+  const after = agenda.moment(rows, 570);
+  assert.equal(after.active, 'first');
+  assert.equal(after.current, false);
+  assert.equal(after.hint, '距下一项 30 分钟');
+  assert.equal(after.before, 'before');
+  assert.equal(after.fraction, 0.5);
+  assert.equal(agenda.moment(rows, 600).hint, '计划时段还剩 40 分钟');
+  assert.equal(agenda.moment(rows, 639).current, true);
+  assert.equal(agenda.moment(rows, 640).hint, '下一项 · 12:00');
+  assert.equal(agenda.moment(rows, 720).hint, '此刻的安排');
+  assert.equal(agenda.moment(rows, 721).hint, '');
+  assert.equal(agenda.moment([], 0).active, undefined);
+  assert.deepEqual(rows, original);
+  assert.equal(disk.size, 0);
+});
+
+test('agenda uses the most recent active slot, handles equal starts and a midnight boundary', () => {
+  const rows = [
+    { id:'one', status:'pending', time:'23:05', minutes:55 },
+    { id:'two', status:'pending', time:'23:30', minutes:15 },
+    { id:'three', status:'pending', time:'23:30', minutes:10 }
+  ];
+  assert.equal(agenda.moment(rows, 0).current,false);
+  assert.equal(agenda.moment(rows, 1411).active,'three');
+  assert.equal(agenda.moment(rows, 1420).active,'two');
+  assert.equal(agenda.moment(rows, 1425).active,'one');
+  assert.ok(Number.isFinite(agenda.moment(rows, 1410).fraction));
+});
+
+test('calculator uses integer fen from strictly parsed amounts and keeps the keypad editable', () => {
+  for (const [source,value] of [
+    ['0.1+0.2',30], [' 12.5+6 ',1850], ['80−0.99-1.01',7800], ['0.01',1],
+    ['99999999.99',9999999999], ['100-8.15+18.05',10990], ['3-4+2',100]
+  ]) assert.equal(cash.cents(source),value,source);
+  for (const bad of ['0','0.00','4-4','1-2','1.888','1+','1++2','-2','1e3','1;alert(1)','002.','NaN',
+    'Infinity','9'.repeat(9),'99999999.99+0.01','1+'.repeat(50)+'4']) {
+    assert.throws(() => cash.cents(bad), /金额|小数/,bad);
+  }
+  const keys = sequence => sequence.reduce((text,key) => cash.key(text,key),'');
+  assert.equal(keys(['.','2','+','.','1','=']),'0.30');
+  assert.equal(keys(['0','0','3','.','.','-','+','2','back','7','=']),'10.00');
+  assert.equal(keys(['1','+','2','C']),'');
+  assert.throws(()=>cash.key('0.00','1'),/小数/);
+  assert.throws(()=>cash.key('23456789','3'),/整数/);
+  assert.equal(disk.size, 0);
+});
+
+test('timer rebuilds from saved state, pauses without charging time, and requires explicit confirmation', () => {
+  const id = learningId();
+  F.start('hcip',id,'',25,start);
+  const timer = F.current().id;
+  const raw = disk.get(key);
+  assert.equal(F.display(F.elapsed(F.current(),start+61500)), '01:01');
+  assert.equal(F.elapsed(F.current(),start-20),0);
+  assert.equal(disk.get(key),raw);
+  assert.equal(I.facts(sessionDate).study.minutes,null);
+  assert.equal(S.get().days[sessionDate],undefined);
+  assert.throws(() => F.start('cet','','test',0,start), /已有/);
+  assert.throws(() => F.save(timer,sessionDate,1,'',false),/暂停/);
+  S.load();
+  F.pause(timer,start+5*minute);
+  F.pause(timer,start+6*minute);
+  assert.equal(F.elapsed(F.current(),start+9*minute),5*minute);
+  const backup = S.exportJSON();
+  F.discard(timer);
+  assert.equal(F.current(),undefined);
+  S.importJSON(backup);
+  F.resume(timer,start+9*minute);
+  F.resume(timer,start+10*minute);
+  S.load();
+  F.pause(timer,start+70*minute);
+  assert.equal(F.display(F.elapsed(F.current())), '01:06:00');
+  F.save(timer,sessionDate,66,'first',false);
+  assert.equal(P.event(sessionDate,id).spent,66);
+  assert.equal(P.event(sessionDate,id).status,'pending');
+  assert.equal(I.facts(sessionDate).study.minutes,66);
+  assert.equal(I.facts(sessionDate).study.done,0);
+  assert.throws(() => F.save(timer,sessionDate,66,'first',true), /结束/);
+  S.load();
+  assert.equal(F.current(),undefined);
+  assert.equal(I.report(sessionDate,'week').minutes,66);
+});
+
+test('more focus on the same task keeps the original note, goal, order, and completion', () => {
+  const id = learningId();
+  S.change(()=>P.saveEvent(sessionDate,sessionDate,{id,spent:12,note:'A',goalId:'hcip0'}));
+  const order = [...P.view(sessionDate).focus];
+  F.start('hcip',id,'',45,start);
+  const timer = F.current().id;
+  S.change(()=>P.toggle(sessionDate,id));
+  F.pause(timer,start+3*minute);
+  assert.throws(() => F.save(timer,sessionDate,1440,'B',true), /超过/);
+  F.save(timer,sessionDate,3,' B ',false);
+  const task = P.event(sessionDate,id);
+  assert.equal(task.status,'done');
+  assert.equal(task.note,'A\nB');
+  assert.equal(task.goalId,'hcip0');
+  assert.equal(task.spent,15);
+  assert.deepEqual(P.view(sessionDate).focus,order);
+  assert.equal(I.facts(sessionDate).study.done,1);
+});
+
+test('cross-date sessions or edited plans create independent entries without rewriting the original', () => {
+  const id = learningId();
+  const end = new Date(2026,11,29,23,59,0).getTime();
+  const next = U.addDays(sessionDate,1);
+  F.start('hcip',id,'',0,end);
+  const timer = F.current().id;
+  F.pause(timer,end+3*minute);
+  assert.equal(F.current().date,sessionDate);
+  assert.equal(F.linked(F.current(),next),null);
+  F.save(timer,next,3,'D',true);
+  assert.equal(I.facts(sessionDate).study.minutes,null);
+  assert.equal(I.facts(next).study.minutes,3);
+  assert.equal(P.event(next,id).spent,null);
+  F.start('hcip',id,'',0,start);
+  const second = F.current().id;
+  S.change(()=>P.saveEvent(sessionDate,sessionDate,{id,title:'Changed'}));
+  F.pause(second,start+minute);
+  assert.equal(F.linked(F.current(),sessionDate),null);
+  F.save(second,sessionDate,1,'E',false);
+  assert.equal(P.event(sessionDate,id).title,'Changed');
+  assert.equal(P.event(sessionDate,id).spent,null);
+  assert.equal(P.view(sessionDate).events.find(e=>e.note==='E').spent,1);
+});
+
+test('invalid timer backup, quota and stale tab errors keep the previous transaction intact', () => {
+  assert.throws(()=>F.start('pte',learningId(),'',25,start), /变化/);
+  assert.throws(()=>F.start('foo','','test',0,start), /轨道/);
+  assert.throws(()=>F.start('cet','','  ',0,start), /主题/);
+  F.start('pte','','test',60,start);
+  const timer = F.current().id;
+  F.pause(timer,start+59*1000);
+  const paused = disk.get(key);
+  for (const patch of [{since:-1},{elapsed:-1},{elapsed:0.5},{track:'bad'},{goal:22},{eventId:1},{title:' '}]) {
+    const data = JSON.parse(paused);
+    Object.assign(data.focusSession,patch);
+    assert.throws(()=>S.importJSON(JSON.stringify(data)), /专注/);
+  }
+  for (const n of [0,1.5,1441,NaN]) assert.throws(()=>F.save(timer,sessionDate,n,'',false), /分钟/);
+  assert.throws(()=>F.save(timer,'2027-02-29',1,'',false), /日期/);
+  assert.equal(disk.get(key),paused);
+  failKey = key;
+  assert.throws(()=>F.save(timer,sessionDate,1,'test',false), /保存失败/);
+  assert.equal(F.current().id,timer);
+  assert.equal(I.facts(sessionDate).study.minutes,null);
+  assert.equal(disk.get(key),paused);
+  failKey = '';
+  const newer = JSON.parse(paused);
+  newer.theme = 'dark';
+  disk.set(key,JSON.stringify(newer));
+  assert.throws(()=>F.discard(timer),/另一个页面/);
+  assert.equal(disk.get(key),JSON.stringify(newer));
+  S.load();
+  F.save(timer,sessionDate,1,'test',true);
+  S.load();
+  assert.equal(S.get().theme,'dark');
+  assert.equal(I.facts(sessionDate).study.minutes,1);
+  assert.equal(F.current(),undefined);
 });

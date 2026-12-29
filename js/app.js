@@ -53,7 +53,7 @@
     const focus = navigate ? '' : focusKey(document.activeElement);
     const open = new Map();
     if (!navigate) for (const node of view.querySelectorAll('details[data-state]')) open.set(node.dataset.state, node.open);
-    previous = { page, date };
+    previous = { page, date, renderedOn: U.todayISO() };
     const locked = !!(S.status().pending || S.status().error);
     document.body.dataset.route = locked ? 'recovery' : page;
     document.title = titles[page] + ' · ' + C.APP_NAME;
@@ -73,6 +73,8 @@
       A.motion.moveSegments(selections);
     }
     A.lens.mount();
+    A.focusUI.mount();
+    A.agenda.mount();
   }
 
   function onClick(event) {
@@ -135,7 +137,7 @@
   function updateDay() {
     clearTimeout(midnightTimer);
     const now = new Date();
-    if (!el('sheet').open && previous.date !== route().date) render(true);
+    if (!el('sheet').open && (previous.date !== route().date || previous.renderedOn !== U.todayISO())) render(true);
     const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     midnightTimer = setTimeout(updateDay, next - now + 250);
   }
@@ -200,7 +202,13 @@
         UI.problem(Error('另一个页面已经更新记录，请刷新此页后继续。'));
       }
     });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) updateDay(); });
+    function syncTime() {
+      if (!document.hidden) updateDay();
+      A.agenda.update();
+      A.focusUI.update();
+    }
+    document.addEventListener('visibilitychange', syncTime);
+    window.addEventListener('pageshow', syncTime);
     system.addEventListener?.('change', () => { if (S.get().theme === 'auto') render(); });
     render();
     if (A.preview.temporary) UI.toast('临时试用，关闭后不保留记录');

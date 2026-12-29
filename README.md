@@ -1,10 +1,12 @@
-# Daily Rhythm · V2.1 交互预览
+# Daily Rhythm · V2.2 交互预览
 
-[V2.1 单文件](preview/v2.1.html)
+[V2.2 单文件](preview/v2.2.html) · [V2.1 单文件](preview/v2.1.html)
 
 在 GitHub 打开单文件后，点右上角的下载按钮，将 HTML 保存到设备，再用 Chrome 或 Edge 打开。无需安装依赖。两个版本的试用记录互相独立。
 
 **V2.1** 支持左右滑动周历换日、左滑任务编辑或延期、长按重点拖动排序。可以横滑底栏切换五页。今日页下方可切换标准、更清透、不透明三档材质，点 Daily Rhythm 查看成长图标。桌面可选择手机宽度。
+
+**V2.2** 在此基础上增加当前时段与下一项提示、晚间复盘入口、可暂停的专注计时和快捷记账。打开「学习 → 专注计时」，到达目标后仍可继续。核对日期和用时、确认保存后才写入记录。在「今日 → 记一笔」输入 `12.5+6`，选择分类后可直接保存。
 
 ## 试用数据与备份
 
@@ -33,10 +35,10 @@
 
 ## 本地开发与验证
 
-根目录是 V2.1 源码。`preview/` 存放可直接下载、离线打开的完整单文件。打包与逻辑测试需要 Node.js，开发验收使用 Node.js 24。
+根目录是 V2.2 源码。`preview/` 存放可直接下载、离线打开的完整单文件。打包与逻辑测试需要 Node.js，开发验收使用 Node.js 24。
 
 ```sh
-node tests/package-preview.cjs preview/v2.1.html
+node tests/package-preview.cjs preview/v2.2.html
 node --test tests/domain.test.cjs
 node tests/serve.cjs
 ```
@@ -49,6 +51,10 @@ node tests/serve.cjs
 npm ci --ignore-scripts
 npm run test:browser
 npm run test:preview
+node tests/transfer.cjs preview/v2.1.html preview/v2.2.html
+node tests/preview-host.cjs
 ```
+
+最后一项验证原版离线脚本与两个预览同域共存，需要完整 Git 历史，或把原版 `9e13494` 的 `sw.js` 路径作为参数传入。测试会先验证脚本摘要，只使用隔离浏览器和本机临时端口。
 
 应用不依赖第三方运行时服务。新旧数据迁移、食谱快照、库存、采购去重、日期范围、周月复盘、键盘和触控都包含回归测试。正式版的主屏安装、系统手势与软键盘仍需在目标设备上验收。

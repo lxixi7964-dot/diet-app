@@ -44,7 +44,8 @@
       ['health', '健康', health], ['ledger', '支出', money]
     ];
     return `<section class="panel overview">
-      ${heading('', d === U.todayISO() ? '今日概览' : '当日概览')}
+      ${heading('', d === U.todayISO() ? '今日概览' : '当日概览',
+        d === U.todayISO() ? `<a href="${to('review',d)}" class="evening-entry" hidden>${icon('moon')}回顾今天</a>` : '')}
       <div class="tiles">${tiles.map(([key, label, value]) =>
         `<a href="${to(key, d)}" class="tile ${key}"><span>${icon(key)}${label}</span>
           <strong>${U.esc(value)}</strong></a>`).join('')}</div>
@@ -56,10 +57,10 @@
     const events = P.sorted(day.events);
     return `<section class="panel schedule">
       <details data-state="timeline" open>
-        <summary><span class="h2">${d === U.todayISO() ? '今日安排' : '当日安排'}</span>${icon('down')}</summary>
+        <summary><span class="h2">${d === U.todayISO() ? '今日安排' : '当日安排'}</span><span class="counter"><span id="when"></span>${icon('down')}</span></summary>
         ${day.mode === 'winter' && day.index >= 0 && day.index < 35 ?
           `<p class="hint">寒假第 ${day.index + 1} 天 · ${T.weekNames[Math.floor(day.index / 7)]}</p>` : ''}
-        <div class="timeline-events">${events.map(e => Tasks.taskRow(e, d, 'timeline')).join('') ||
+        <div class="timeline-events${d === U.todayISO() ? ' is-today' : ''}" data-agenda="${d}"><i class="now-line" hidden aria-hidden="true"></i>${events.map(e => Tasks.taskRow(e, d, 'timeline')).join('') ||
           '<p class="hint">这天还没有安排，随时可以添加。</p>'}</div>
       </details>
       <div class="actions day-add">${button('add-event', '添加日程', 'add', 'text')}

@@ -1,0 +1,151 @@
+/* 今日时间线。只点亮与本地时间相交的部分。 */
+.timeline-events { position:relative; }
+.now-line {
+  position:absolute; left:var(--node-x); width:1.5px; transform:translateX(-.5px);
+  background:var(--bright); opacity:.8; pointer-events:none;
+}
+.now-line.between::after { content:""; position:absolute; bottom:-1px; left:-3px; width:8px; height:2px; border-radius:4px; background:var(--accent); }
+.is-today .timeline.pending:not(.present,.upcoming) .tick span { background:var(--sheet); box-shadow:inset 0 0 0 1.5px var(--ring); }
+.timeline.skipped .tick span { opacity:.54; }
+.timeline.present .tick span, .timeline.upcoming .tick span {
+  box-shadow:0 0 0 4px var(--tint);
+}
+.timeline.present time, .timeline.upcoming time, .timeline.present .row-title { color:var(--accent); font-weight:600; }
+#when { text-align:right; font-weight:400; font-size:.84rem; color:var(--accent); }
+.schedule summary { flex-wrap:wrap; }
+.schedule summary .counter { margin-left:auto; }
+.evening-entry {
+  display:flex; align-items:center; gap:6px; min-height:44px; margin:-6px 0;
+  font-size:.93rem; font-weight:500; color:var(--accent);
+}
+.evening-entry .icon { width:17px; height:17px; }
+
+/* 专注计时。主页面显示单行进度，完整刻度只放在可收起的计时器里。 */
+.focus-launch,.live-focus,.return-focus {
+  display:flex; align-items:center; color:var(--accent); gap:11px; min-width:0; min-height:46px;
+}
+.focus-launch { width:100%; margin:14px 0 0; font-weight:500; }
+.focus-launch .icon:first-child { width:23px; height:23px; }
+.focus-launch .icon:last-child,.live-focus>.btn.only .icon {
+  margin-left:auto; width:34px; height:34px; padding:9px; color:var(--accent); border-radius:50%; background:var(--tint);
+}
+.live-focus {
+  width:100%; margin:auto; gap:5px; border-bottom:var(--hair) solid var(--line); padding-block:8px;
+}
+.lead+.live-focus { margin-top:-8px; margin-bottom:10px; }
+.live-focus>.btn.only { margin-right:-4px; }
+.live-focus>.btn.only .icon { margin:0; }
+.return-focus { flex:1; text-align:left; }
+.return-focus span { color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:500; }
+.return-focus small { margin-top:1px; line-height:1.25; font-size:.8rem; }
+.return-focus time { margin-left:auto; white-space:nowrap; font-weight:600; letter-spacing:-.03em; }
+.subject { text-align:center; margin:9px 0; }
+.subject b { font-size:1.17rem; text-wrap:balance; }
+.subject small { margin-top:4px; }
+.focus-date,.focus-label { font-size:.9rem; color:var(--sub); }
+.focus-label + .segment { margin-top:6px; }
+.dial {
+  margin:22px auto 27px; position:relative; width:min(75%,273px,36dvh); min-width:min(206px,100%); aspect-ratio:1;
+  display:grid; place-items:center; container-type:inline-size;
+}
+.dial > svg { display:block; width:100%; height:100%; position:absolute; inset:0; overflow:visible; }
+.dial .sweep { stroke-dasharray:var(--progress,0) 1; }
+.dial.advancing .sweep { transition:stroke-dasharray 390ms var(--ease); }
+.dial > div { text-align:center; line-height:1.3; }
+.dial time { display:block; color:var(--ink); font-size:2.95rem; font-size:21cqi; line-height:1.06; font-weight:500; letter-spacing:-.045em; }
+.dial.long time { font-size:min(14cqi,calc(124cqi / var(--digits,8))); }
+.dial small,.dial span { display:block; font-size:.9rem; font-size:min(1rem,6.3cqi); font-weight:500; }
+.dial small { margin-bottom:10px; color:var(--sub); }
+.dial span { margin-top:12px; color:var(--accent); }
+[data-layout=timer] .sheet-content>.actions .btn { min-height:50px; border-radius:30px; }
+[data-layout=timer] .sheet-content>.tools { justify-content:center; margin-top:8px; }
+[data-layout=timer] .tools .btn { margin:0; font-size:.9rem; }
+[data-layout=timer] .tools .btn .icon { width:17px; }
+[data-layout=timer] .sheet-content { padding-bottom:12px; }
+@media (max-height:650px) {
+  #sheet[data-layout=timer],#sheet[data-layout=timer] form { max-height:calc(100dvh - var(--safe-top) - 7px); }
+  #sheet[data-layout=timer] .sheet-head { padding-bottom:3px; }
+  [data-layout=timer] .subject { margin:3px 0; }
+  [data-layout=timer] .dial { margin:12px auto 14px; width:min(70%,34dvh); min-width:min(170px,100%); }
+  [data-layout=timer] .sheet-content .tools { margin-top:4px; }
+  [data-layout=timer] .sheet-content { padding-bottom:6px; }
+}
+@media (max-height:540px) and (min-width:540px) {
+  [data-layout=timer] .sheet-content { display:grid; gap:6px 22px; align-items:center; grid-template-columns:32% 1fr; }
+  [data-layout=timer] .dial { grid-area:1/1/4/2; min-width:100%; margin:0; }
+  [data-layout=timer] .sheet-content > :is(.actions,.subject,.tools) { margin:0; }
+}
+
+/* 快捷收支。金额和键盘共用浏览器的文本输入，分类随设置变化。 */
+.cash-editor { display:grid; gap:11px; grid-template-columns:minmax(0,1fr); }
+.cash-editor .segment { margin:0 auto; width:min(100%,236px); }
+.cash-total { display:flex; flex-direction:column; justify-content:center; align-items:flex-end; }
+.cash-total label { width:100%; display:flex; align-items:baseline; gap:8px; font-size:1.6rem; color:var(--sub); }
+.cash-total input[name=amount] {
+  padding:4px 1px; background:none; border:0; border-radius:7px; box-shadow:none;
+  font-size:clamp(2rem,10.2vw,2.72rem); line-height:1.14; font-weight:500; text-align:right;
+  letter-spacing:-.035em; color:var(--ink); font-variant-numeric:tabular-nums;
+}
+.cash-total input[name=amount].small-amount { font-size:1.65rem; }
+.cash-total input::placeholder { color:var(--quiet); }
+.cash-total output { color:var(--accent); font-size:.94rem; line-height:1.35; min-height:1.35em; }
+.cash-categories {
+  display:flex; position:relative; align-items:stretch; gap:6px; overflow-x:auto;
+  scrollbar-width:thin; padding-block:3px 5px; scroll-padding-inline:10px;
+}
+.cash-categories button {
+  flex:1 0 calc((100% - 18px)/4); min-width:52px; display:grid; place-items:center;
+  align-content:center; gap:5px; padding:6px 3px; min-height:56px; border-radius:15px; line-height:1.27;
+  font-size:.845rem; color:var(--sub); text-align:center;
+}
+.cash-categories:has(button:nth-child(5)) button { flex-basis:21%; }
+.cash-categories button[aria-pressed=true] { color:var(--accent); background:var(--tint); font-weight:600; }
+.cash-categories button .icon { width:22px; height:22px; }
+.cash-categories button span {
+  width:100%; min-width:0; max-width:7.6em; text-wrap:balance; overflow:hidden;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+}
+.cash-categories button { grid-template-columns:minmax(0,1fr); }
+.cash-editor .selected-category { font-size:.86rem; color:var(--sub); }
+.cash-total input[name=amount]:focus-visible { outline-offset:0; }
+.cash-categories button:focus-visible { outline-offset:-2px; }
+.cash-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(142px,.93fr); gap:8px; }
+.cash-fields input { font-size:1rem; }
+.cash-fields input[name=date] { padding-inline:5px; }
+.cash-pad { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.cash-pad button {
+  display:grid; place-items:center; text-align:center; background:var(--field); border-radius:16px;
+  min-height:clamp(48px,6.7dvh,62px); font-size:1.45rem; font-weight:500; line-height:1.3;
+  color:var(--ink); box-shadow:inset 0 0 0 var(--hair) var(--soft-line),0 1px 2px rgb(29 61 113 / .055);
+}
+.cash-pad button:nth-child(4n),.cash-pad button[data-key=C] { color:var(--accent); background:var(--tint); }
+.cash-pad button:is(:active,.pressing) { background:var(--wash); scale:.975; }
+.cash-pad button[data-key="="] { color:white; background:var(--action); }
+.cash-editor>small { font-size:.83rem; }
+#sheet[data-layout=cash] .sheet-content { padding-bottom:11px; }
+#sheet[data-layout=cash] .sheet-head { padding-bottom:2px; }
+#sheet[data-layout=cash] .sheet-foot { border-top:0; padding-top:2px; }
+@media (max-height:720px) {
+  .cash-editor { gap:6px; }
+  .cash-pad { gap:5px; }
+  .cash-pad button { min-height:44px; border-radius:13px; }
+  .cash-total input[name=amount] { font-size:1.9rem; }
+  .cash-categories button { padding:2px; gap:2px; min-height:46px; }
+  .cash-total output { font-size:.81rem; }
+  .cash-fields input { min-height:44px; }
+  .cash-editor>small { font-size:.75rem; }
+}
+@media (max-height:615px) {
+  #sheet[data-layout=cash],#sheet[data-layout=cash] form { max-height:calc(100dvh - var(--safe-top) - 6px); }
+  .cash-editor { gap:4px; }
+  .cash-categories { padding:0; }
+  .cash-editor .segment { padding:0; }
+  .cash-editor > small { font-size:.71rem; }
+  #sheet[data-layout=cash] .sheet-content { padding-bottom:4px; }
+}
+@media (prefers-reduced-motion:reduce),(update:slow) {
+  .cash-pad button:is(:active,.pressing) { scale:1; }
+}
+@media (forced-colors:active) {
+  .cash-categories button[aria-pressed=true],.cash-pad button { border:1px solid ButtonText; }
+}

@@ -57,6 +57,14 @@
   }
 
   function validateGrowth(s) {
+    if (s.focusSession != null) {
+      const r = s.focusSession;
+      check(map(r) && idOK(r.id) && U.validDate(r.date) && str(r.track) && owns(T.tracks, r.track) &&
+        (r.eventId === '' || idOK(r.eventId)) && str(r.title) && !!r.title.trim() &&
+        [0,25,45,60].includes(r.goal) && Number.isSafeInteger(r.elapsed) && r.elapsed >= 0 &&
+        r.elapsed <= 8640000000000000 &&
+        (r.since === null || (Number.isSafeInteger(r.since) && r.since >= 0 && r.since <= 8640000000000000)), '专注计时');
+    }
     check(validMode(s.baseMode) && map(s.templates), '日程');
     check(['auto', 'light', 'dark'].includes(s.theme) && typeof s.supplementReminders === 'boolean', '偏好');
     validateList(s.ranges, '日期范围', r =>

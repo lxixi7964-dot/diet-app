@@ -167,6 +167,8 @@
       form({ title: '确认替换本机记录？', submit: '确认导入并替换', danger: true,
         body: `<p>文件包含 ${Object.keys(data.checkins).length} 天打卡、${data.purchases.length} 笔采购、
           ${data.money.length} 笔普通收支、${Object.keys(data.journals).length} 篇日记。</p>
+          ${S.get().focusSession ? '<p class="warning">当前计时也将被替换，请先确认已记录，或下载原件。</p>' : ''}
+          ${data.focusSession ? '<p>备份还包含一次待处理的学习计时。</p>' : ''}
           <p>整份备份会替换当前记录，不会叠加。导入前会在本机保留当前原件，上一次替换前副本会被更新。</p>
           ${S.status().original != null ? button('raw-backup', '先下载当前原件', 'backup', 'soft wide') : ''}`,
         save() {

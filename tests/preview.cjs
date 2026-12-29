@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const pack = require('./package-preview.cjs');
 const { legacy, key: liveKey, date } = require('./fixture.cjs');
-const previewKey = 'dailyRhythm.preview.lightblue.v21';
+const previewKey = 'dailyRhythm.preview.lightblue.v22';
 const pages = ['today','study','health','ledger','review','inventory','calendar','settings','syllabus'];
 const result = { controls:0, pages:0, minWidth:Infinity, minHeight:Infinity, optics:[], errors:[], requests:[] };
 let browser, url;
