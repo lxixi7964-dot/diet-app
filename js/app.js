@@ -2,7 +2,7 @@
 (function (A) {
   'use strict';
   const { config: C, store: S, utils: U, ui: UI } = A;
-  const pages = { today: '今日', study: '学习', health: '健康', ledger: '账本', review: '复盘' };
+  const { pages } = A.motion;
   const titles = { ...pages, settings: '设置', calendar: '日历', inventory: '库存', syllabus: '学习模板' };
   const el = id => document.getElementById(id);
   const system = window.matchMedia('(prefers-color-scheme: dark)');
@@ -26,25 +26,8 @@
     const preference = S.get().theme;
     const dark = preference === 'dark' || (preference === 'auto' && system.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name=theme-color]').content = dark ? '#102131' : '#eaf4fb';
+    document.querySelector('meta[name=theme-color]').content = dark ? '#111621' : '#f1f5ff';
     return dark;
-  }
-
-  function chrome(page, d, locked) {
-    const dark = theme();
-    const active = ({ inventory: 'health', syllabus: 'study', calendar: 'today' })[page] || page;
-    el('topbar').innerHTML = `<div class="brand">
-      <span class="brand-icon">${UI.icon('logo')}</span>
-      <span>Daily Rhythm</span><small>个人成长管理</small></div>
-      ${locked ? '' : `<div class="top-actions">
-        ${UI.link('calendar', d, '打开日历', 'calendar', 'only glass')}
-        ${UI.button('toggle-theme', dark ? '切换浅色' : '切换深色', dark ? 'sun' : 'moon', 'only glass')}
-        ${UI.link('settings', d, '设置', 'settings', 'only glass')}
-      </div>`}`;
-    el('tabbar').hidden = locked;
-    el('tabbar').innerHTML = locked ? '' : Object.entries(pages).map(([key, title]) =>
-      `<a class="tab" href="${UI.to(key, key === 'today' && page === 'today' ? U.todayISO() : d)}" ${active === key ? 'aria-current="page"' : ''}>
-        ${UI.icon(key)}<span>${title}</span></a>`).join('');
   }
 
   const focusKey = node => !node || !node.dataset ? '' :
@@ -59,6 +42,9 @@
 
   function render(navigate = false) {
     const { page, date } = route(), view = el('view');
+    A.gestures.reset();
+    const from = previous;
+    const selections = navigate ? null : A.motion.segmentPositions();
     if (navigate) {
       trigger = '';
       UI.close();
@@ -71,7 +57,8 @@
     const locked = !!(S.status().pending || S.status().error);
     document.body.dataset.route = locked ? 'recovery' : page;
     document.title = titles[page] + ' · ' + C.APP_NAME;
-    chrome(page, date, locked);
+    theme();
+    A.motion.navigation(page, date, locked);
     el('notice').hidden = true;
     view.innerHTML = locked ? A.views.settings.recovery() : A.views[page].render(date);
     for (const node of view.querySelectorAll('details[data-state]')) {
@@ -80,12 +67,12 @@
     if (navigate) {
       window.scrollTo(0, 0);
       view.focus({ preventScroll: true });
-      view.getAnimations?.().forEach(animation => animation.cancel());
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        view.animate?.([{ opacity: .75, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
-          { duration: 155, easing: 'ease-out' });
-      }
-    } else if (!el('sheet').open) restoreFocus(focus);
+      if (!locked) A.motion.transition(from, previous);
+    } else {
+      if (!el('sheet').open) restoreFocus(focus);
+      A.motion.moveSegments(selections);
+    }
+    A.lens.mount();
   }
 
   function onClick(event) {
@@ -101,12 +88,20 @@
     const run = A.actions[b.dataset.act];
     if (!run) return;
     try {
+      const mark = b.matches('.tick');
+      const check = b.dataset.act === 'toggle-event';
+      const complete = check && A.motion.complete(b.dataset.date);
       const result = run(b, previous.date);
+      if (mark && !b.isConnected) A.motion.tick(b);
+      if (check && !complete && A.motion.complete(b.dataset.date)) A.motion.celebrate();
       if (result?.catch) result.catch(UI.problem);
     } catch (err) { UI.problem(err); }
   }
 
   function offlineStatus() {
+    if (!A.preview.localServer) return A.preview.temporary ?
+      '当前浏览器不允许持久存储。试用内容只会保留到关闭页面。' :
+      '独立预览文件，可断网打开。试用记录与正式应用分开存放。';
     if (!('serviceWorker' in navigator) || swFailed) return '暂时无法启用离线缓存，请检查 HTTPS 或重新联网。';
     if (waiting) return '更新已就绪。关闭此应用的所有窗口后重新打开即可切换。';
     return ready ? '已缓存本版本，可以离线打开。' : '正在准备离线缓存…';
@@ -116,7 +111,7 @@
     if (label) label.textContent = offlineStatus();
   }
   async function register() {
-    if (!('serviceWorker' in navigator)) return;
+    if (!A.preview.localServer || !('serviceWorker' in navigator)) return;
     try {
       const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
       const changed = () => {
@@ -147,6 +142,9 @@
 
   Object.assign(A.actions, {
     close: UI.close,
+    glass: b => A.preview.glass(b.dataset.value, true),
+    'preview-icon': A.preview.showIcon,
+    'preview-width': A.preview.toggleWidth,
     theme: b => UI.commit(s => { s.theme = b.dataset.value; }, '已更新外观'),
     'toggle-theme': () => UI.commit(s => { s.theme = theme() ? 'light' : 'dark'; }, ''),
     now: () => go(route().page, U.todayISO()),
@@ -181,6 +179,21 @@
       trigger = '';
       updateDay();
     });
+    // 允许键盘在周选择器内逐日移动，也可以通过标题直接打开日期选择。
+    document.addEventListener('keydown', e => {
+      if (!e.target.closest('.weekday') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const from = e.target.closest('.weekday').dataset.date;
+      const to = U.addDays(from, step);
+      if (!U.validDate(to)) return;
+      if (to === previous.date) document.querySelector('.weekday.selected')?.focus();
+      else {
+        window.addEventListener('hashchange', () => document.querySelector('.weekday.selected')?.focus({preventScroll:true}), { once:true });
+        go('today', to);
+      }
+    });
     window.addEventListener('hashchange', () => render(true));
     window.addEventListener('storage', e => {
       if ((e.key == null || e.key === C.STORAGE_KEY) && S.status().original !== e.newValue) {
@@ -190,6 +203,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) updateDay(); });
     system.addEventListener?.('change', () => { if (S.get().theme === 'auto') render(); });
     render();
+    if (A.preview.temporary) UI.toast('临时试用，关闭后不保留记录');
     updateDay();
     register();
   });

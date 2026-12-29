@@ -1,16 +1,17 @@
 /* 一次安装一个完整的静态版本。更新默认等待旧窗口关闭，避免混用脚本。 */
-const VERSION = '2.0.0';
-const PREFIX = 'daily-rhythm:' + self.registration.scope + ':';
+const VERSION = '2.1.0-preview.3';
+const PREFIX = 'daily-rhythm:preview:' + self.registration.scope + ':';
 const CACHE = PREFIX + VERSION;
 const SCRIPTS = [
-  'config', 'utils', 'templates', 'store', 'domain', 'plans', 'insights', 'ui',
+  'config', 'preview', 'utils', 'templates', 'store', 'domain', 'plans', 'insights', 'ui',
   'views/tasks', 'views/day', 'views/study', 'views/health', 'views/inventory',
-  'views/ledger', 'views/review', 'views/calendar', 'views/settings', 'app'
+  'views/ledger', 'views/review', 'views/calendar', 'views/settings', 'lens', 'motion', 'gestures', 'app'
 ];
 const ASSETS = [
   'index.html', 'manifest.json', 'icons/icon.svg', 'icons/touch-180.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
-  'css/app.css?v=' + VERSION, ...SCRIPTS.map(file => 'js/' + file + '.js?v=' + VERSION)
+  ...['app','controls','wide','phone','preferences'].map(file => 'css/' + file + '.css?v=' + VERSION),
+  ...SCRIPTS.map(file => 'js/' + file + '.js?v=' + VERSION)
 ].map(file => new URL(file, self.registration.scope).href);
 
 self.addEventListener('install', e => e.waitUntil((async () => {
@@ -26,9 +27,6 @@ self.addEventListener('install', e => e.waitUntil((async () => {
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const key of await caches.keys()) {
     if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
-    if (key === 'diet-app-v10-restart-20261228' && await (await caches.open(key)).match(ASSETS[0])) {
-      await caches.delete(key);
-    }
   }
   await self.clients.claim();
 })()));

@@ -23,13 +23,23 @@
       UI.link('today', e.movedTo, '查看延期当天', 'arrow', 'plain only') :
       `<button type="button" class="tick" data-act="toggle-event" ${UI.data(attrs)}
        role="checkbox" aria-checked="${done}" aria-label="${esc(e.title)}"><span>${icon('check')}</span></button>`;
+    if (layout === 'timeline') {
+      const when = e.time || '随时';
+      const status = postponed ? '延至 ' + U.shortDate(e.movedTo) : e.status === 'skipped' ? '已跳过' :
+        e.spent != null ? '实际 ' + e.spent + ' 分钟' : '';
+      return `<div class="task-row timeline ${e.status}">${mark}
+        <button type="button" class="row-text" data-act="edit-event" ${UI.data(attrs)}>
+          <time>${esc(when)}</time><span class="row-title">${esc(e.title)}
+          ${status ? `<small>${esc(status)}</small>` : ''}</span>
+        </button></div>`;
+    }
     return `<div class="task-row ${layout} ${e.status}">
-      ${layout === 'timeline' ? `<time>${esc(e.time || '随时')}</time><i class="node"></i>` : mark}
+      ${mark}
       <button type="button" class="row-text" data-act="edit-event" ${UI.data(attrs)}>
         <span class="row-title">${esc(e.title)}</span>
         ${parts.length ? `<small>${esc(parts.join(' · '))}</small>` : ''}
         ${!simple && e.note ? `<small class="note">${esc(e.note)}</small>` : ''}</button>
-      ${layout === 'timeline' ? mark : button('edit-event', '编辑' + e.title, simple ? 'edit' : 'more', 'only plain', attrs)}
+      ${simple ? '' : button('edit-event', '编辑' + e.title, 'more', 'only plain', attrs)}
     </div>`;
   }
 
@@ -97,8 +107,7 @@
     'edit-event': b => editor(b.dataset.date, b.dataset.id),
     'toggle-event'(b) {
       const { date, id } = b.dataset;
-      const e = P.event(date, id);
-      commit(() => P.toggle(date, id), e.status === 'done' ? '已改为待完成' : '已完成');
+      commit(() => P.toggle(date, id), '');
     },
     'skip-event'(b) {
       const { date, id } = b.dataset;

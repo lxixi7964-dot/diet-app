@@ -14,6 +14,8 @@ global.localStorage = {
   }
 };
 global.window = global;
+// 在独立测试进程注入内存磁盘，浏览器中的预览必须显式提供存储适配器。
+global.App = { preview:{ storage:global.localStorage } };
 for (const file of ['config', 'utils', 'templates', 'store', 'domain', 'plans', 'insights']) {
   require('../js/' + file + '.js');
 }
@@ -23,6 +25,14 @@ beforeEach(() => {
   failKey = '';
   disk.clear();
   S.load();
+});
+
+test('a missing preview adapter cannot access the live storage even on script load failure', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../js/store.js'), 'utf8');
+  let read = false;
+  const window = { App: {}, get localStorage() { read = true; return global.localStorage; } };
+  assert.throws(() => require('node:vm').runInNewContext(source,{window}), /未加载试用存储/);
+  assert.equal(read,false);
 });
 
 test('fresh install never writes or manufactures activity during navigation', () => {

@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Daily Rhythm · 个人成长管理</title>
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#eaf4fb">
+  <meta name="theme-color" content="#f1f5ff">
   <meta name="description" content="轻量的本地个人成长管理工具。安排日程、学习、饮食和训练，记录收支与复盘。">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/touch-180.png">
@@ -15,34 +15,41 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Daily Rhythm">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="css/app.css?v=2.0.0">
+  <link rel="stylesheet" href="css/app.css?v=2.1.0-preview.3">
+  <link rel="stylesheet" href="css/controls.css?v=2.1.0-preview.3">
+  <link rel="stylesheet" href="css/wide.css?v=2.1.0-preview.3" id="wide-layout" media="(min-width:760px)">
+  <link rel="stylesheet" href="css/phone.css?v=2.1.0-preview.3" id="phone-layout" media="(max-width:759.98px)">
+  <link rel="stylesheet" href="css/preferences.css?v=2.1.0-preview.3">
 </head>
 <body>
   <a class="skip" href="#view">跳到正文</a>
-  <header id="topbar"></header>
   <div id="notice" class="error" role="alert" hidden></div>
   <main id="view" tabindex="-1"><noscript>请启用 JavaScript 使用 Daily Rhythm。</noscript></main>
   <nav id="tabbar" aria-label="主导航"></nav>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <input type="file" hidden accept="application/json,.json" id="import-file" aria-label="选择 JSON 备份">
-  <script src="js/config.js?v=2.0.0"></script>
-  <script src="js/utils.js?v=2.0.0"></script>
-  <script src="js/templates.js?v=2.0.0"></script>
-  <script src="js/store.js?v=2.0.0"></script>
-  <script src="js/domain.js?v=2.0.0"></script>
-  <script src="js/plans.js?v=2.0.0"></script>
-  <script src="js/insights.js?v=2.0.0"></script>
-  <script src="js/ui.js?v=2.0.0"></script>
-  <script src="js/views/tasks.js?v=2.0.0"></script>
-  <script src="js/views/day.js?v=2.0.0"></script>
-  <script src="js/views/study.js?v=2.0.0"></script>
-  <script src="js/views/health.js?v=2.0.0"></script>
-  <script src="js/views/inventory.js?v=2.0.0"></script>
-  <script src="js/views/ledger.js?v=2.0.0"></script>
-  <script src="js/views/review.js?v=2.0.0"></script>
-  <script src="js/views/calendar.js?v=2.0.0"></script>
-  <script src="js/views/settings.js?v=2.0.0"></script>
-  <script src="js/app.js?v=2.0.0"></script>
+  <script src="js/config.js?v=2.1.0-preview.3"></script>
+  <script src="js/preview.js?v=2.1.0-preview.3"></script>
+  <script src="js/utils.js?v=2.1.0-preview.3"></script>
+  <script src="js/templates.js?v=2.1.0-preview.3"></script>
+  <script src="js/store.js?v=2.1.0-preview.3"></script>
+  <script src="js/domain.js?v=2.1.0-preview.3"></script>
+  <script src="js/plans.js?v=2.1.0-preview.3"></script>
+  <script src="js/insights.js?v=2.1.0-preview.3"></script>
+  <script src="js/ui.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/tasks.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/day.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/study.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/health.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/inventory.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/ledger.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/review.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/calendar.js?v=2.1.0-preview.3"></script>
+  <script src="js/views/settings.js?v=2.1.0-preview.3"></script>
+  <script src="js/lens.js?v=2.1.0-preview.3"></script>
+  <script src="js/motion.js?v=2.1.0-preview.3"></script>
+  <script src="js/gestures.js?v=2.1.0-preview.3"></script>
+  <script src="js/app.js?v=2.1.0-preview.3"></script>
 </body>
 </html>

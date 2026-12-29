@@ -6,7 +6,8 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { legacy, date, key } = require('./fixture.cjs');
+const { legacy, date } = require('./fixture.cjs');
+const key = 'dailyRhythm.preview.lightblue.v21';
 const serve = require('./serve.cjs');
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const snapshots = process.env.SCREENSHOT_DIR;
@@ -180,7 +181,7 @@ async function plans(p) {
   assert.equal(await p.locator('.timeline').first().isVisible(), false);
   await p.locator('details[data-state=timeline] summary').click();
   await act(p, 'mode').click();
-  await select(p, 'mode', 'free');
+  await p.locator('.mode-list [value="free"]').check();
   await submit(p);
   assert.match(await text(p), /自由模式/);
   await act(p, 'add-event', '[data-pos="0"]').click();
@@ -196,7 +197,7 @@ async function plans(p) {
   assert.equal(data.days['2027-01-12'].events[0].spent, 9);
   assert.equal(data.days['2027-01-13'].events.find(e => e.title === title).spent, null);
   await act(p, 'mode').click();
-  await select(p, 'mode', '');
+  await p.locator('.mode-list [value=""]').check();
   await submit(p);
   assert.match(await text(p), /寒假模式/);
   await act(p, 'toggle-event', '[data-id="winter-theory"]').click();
@@ -261,7 +262,7 @@ async function plans(p) {
   assert.match(await text(p), /TEST_FREE_EVENT/);
   await act(p, 'now').click();
   await p.waitForURL(/#today$/);
-  await p.locator('.eyebrow').filter({ hasText: '今天' }).waitFor();
+  await p.locator('.weekday.selected.current').waitFor();
   log('模式与模板、重点同步、延期、跳过、三轨进度、跨年翻月与闰日');
 }
 
@@ -446,7 +447,7 @@ async function reviews(p) {
   await tab(p, '今日', 'today');
   await act(p, 'now').click();
   await p.waitForURL(/#today$/);
-  await p.locator('.eyebrow').filter({ hasText: '今天' }).waitFor();
+  await p.locator('.weekday.selected.current').waitFor();
   log('复盘实际天数、复制内容、周月 Markdown、私人内容开关与跨年趋势');
 }
 
@@ -462,7 +463,7 @@ async function offline(p, url) {
   });
   assert.equal(data.scope, url);
   assert.ok(data.names.every(n => n.startsWith(url)));
-  assert.equal(data.names.length, 26);
+  assert.equal(data.names.length, 34);
   assert.equal(data.manifest.display, 'standalone');
   await p.context().setOffline(true);
   await p.reload({ waitUntil: 'domcontentloaded' });
@@ -487,12 +488,12 @@ async function offline(p, url) {
 
 async function audit(browser, url) {
   const pages = ['today', 'study', 'health', 'ledger', 'review', 'calendar', 'inventory', 'settings', 'syllabus'];
-  for (const [w, h, mode] of [[390,844,'light'], [1366,900,'light'], [360,800,'dark'], [1280,768,'dark'], [320,640,'light']]) {
+  for (const [w, h, mode] of [[393,852,'light'], [1366,900,'light'], [360,800,'dark'], [1280,768,'dark'], [320,568,'light']]) {
     const p = await makePage(browser, url, w, h, { colorScheme: mode });
     for (const name of pages) {
       await p.goto(url + '#' + name);
       await route(p, name);
-      await inspect(p, name + '-' + w + '-' + mode, w !== 320);
+      await inspect(p, name + '-' + w + '-' + mode, true);
       if (name === 'today' && w !== 320) await shot(p, name + '-' + w + '-' + mode);
     }
     await p.goto(url + '#today/2027-01-12');
@@ -522,12 +523,12 @@ async function upgradeWorker(browser) {
       return true;
     }
     if (!old) return false;
-    if (name === '/diet-app/sw.js') {
+    if (name === '/rhythm-preview/sw.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' });
       res.end("self.oninstall=e=>e.waitUntil(caches.open('diet-app-v10-restart-20261228').then(c=>c.addAll(['./','index.html'])));self.onactivate=e=>e.waitUntil(clients.claim());self.onfetch=e=>e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));");
       return true;
     }
-    if (['/diet-app/', '/diet-app/index.html'].includes(name)) {
+    if (['/rhythm-preview/', '/rhythm-preview/index.html'].includes(name)) {
       res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
       res.end('<!doctype html><h1>old test shell</h1>');
       return true;
@@ -546,25 +547,47 @@ async function upgradeWorker(browser) {
     }, [key, JSON.stringify(legacy())]);
     await p.waitForFunction(() => navigator.serviceWorker.controller);
     old = false;
-    await p.evaluate(async () => { const reg = await navigator.serviceWorker.ready; await reg.update(); });
-    await p.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+    const originalReg = await p.evaluateHandle(() => navigator.serviceWorker.ready);
+    await originalReg.evaluate(reg => reg.update().then(() => true));
+    await p.waitForFunction(reg => reg.waiting?.state === 'installed', originalReg);
+    await originalReg.dispose();
     assert.match(await p.locator('body').innerText(), /old test shell/);
     const next = await ctx.newPage();
     next.setDefaultTimeout(6000);
+    const diagnostics = [];
     next.on('pageerror', e => errors.push(e.stack));
+    next.on('console', m => { if (m.type() === 'error') diagnostics.push(m.text()); });
+    next.on('requestfailed', r => diagnostics.push([r.url(), r.failure()]));
+    next.on('response', r => { if (r.request().isNavigationRequest()) diagnostics.push([r.url(), r.status(), r.fromServiceWorker()]); });
     await next.goto(new URL('/observer', url).href);
+    // 必须跟踪这一个待激活的 worker。旧 worker 也可能仍处于 activated，
+    // 且安装新资源时缓存已经出现，不能靠缓存名或 waiting 一瞬间为空推断。
+    const registration = await next.evaluateHandle(scope => navigator.serviceWorker.getRegistration(scope), url);
+    const upgrade = await next.waitForFunction(reg =>
+      reg.waiting?.state === 'installed' && reg.active !== reg.waiting && { reg, candidate: reg.waiting },
+      registration);
+    await registration.dispose();
     await p.close();
-    // 旧窗口关闭后激活是异步的，在作用域之外观察，不创建新的旧版客户端。
-    await next.waitForFunction(async scope => {
-      const reg = await navigator.serviceWorker.getRegistration(scope);
-      return reg?.active?.state === 'activated' && !reg.waiting && !reg.installing &&
-        (await window.caches.keys()).some(k => k.startsWith('daily-rhythm:'));
-    }, url);
+    await next.waitForFunction(({ reg, candidate }) =>
+      candidate.state === 'activated' && reg.active === candidate && !reg.waiting && !reg.installing,
+      upgrade);
+    await upgrade.dispose();
     await next.goto(url);
-    await route(next, 'recovery');
+    try {
+      await route(next, 'recovery');
+    } catch (e) {
+      console.error('缓存升级诊断', diagnostics, await next.evaluate(async key => ({
+        text: document.body.innerText.slice(0, 90), route: document.body.dataset.route,
+        local: localStorage.getItem(key)?.length, cache: await window.caches.keys(),
+        active: (await navigator.serviceWorker.getRegistration())?.active?.state,
+        title: document.title
+      }), key));
+      throw e;
+    }
+    assert.ok(!diagnostics.some(row => !Array.isArray(row) || typeof row[1] !== 'number'), JSON.stringify(diagnostics));
     const caches = await next.evaluate(() => window.caches.keys());
     assert.ok(caches.includes('unrelated-app'));
-    assert.ok(!caches.some(k => k.startsWith('diet-app-v10')));
+    assert.ok(caches.includes('diet-app-v10-restart-20261228'));
     assert.equal(await raw(next), JSON.stringify(legacy()));
     await act(next, 'upgrade').click();
     await route(next, 'today');
@@ -669,7 +692,10 @@ async function main() {
     }
     if (!group || group === 'layout') await audit(browser, url);
     if (!group || group === 'edge') await edgeCases(browser, url);
-    if (!group || group === 'upgrade') await upgradeWorker(browser);
+    if (!group || group === 'upgrade') {
+      const iterations = group === 'upgrade' ? Number(process.argv[3] || 1) : 1;
+      for (let i = 0; i < iterations; ++i) await upgradeWorker(browser);
+    }
     assert.deepEqual(errors, []);
     log(checks + ' axe 检查，' + targets + ' 个可见控件，0 控制台或页面错误，0 第三方请求');
   } finally { await browser.close(); server.close(); }

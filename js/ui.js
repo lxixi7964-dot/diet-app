@@ -7,10 +7,12 @@
   App.actions = Object.create(null);
   var ICONS = {
     logo: '<path d="M2 14c4.5 0 4.5-8 9-8s4.5 8 9 8h2M2 19c4.5 0 4.5-8 9-8s4.5 8 9 8h2"/><circle cx="19" cy="5" r="2" fill="currentColor" stroke="none"/>',
-    today: '<path d="M2 16h20M6 20h12M5 12a7 7 0 0 1 14 0M12 2v1M4 5l1 1M20 5l-1 1"/>',
-    study: '<path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>',
-    health: '<path d="M2.4 9.2C1.6 3.6 8 1.2 12 6c4-4.8 10.4-2.4 9.6 3.2C21 13.9 16 18 12 21c-2.3-1.7-4.8-3.7-6.8-6M2 12h5l2.4-3 3 6 2.1-3H18"/>',
-    review: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7.5 16v-4M12 16V7M16.5 16V9.5"/>',
+    phone: '<rect x="5.5" y="2" width="13" height="20" rx="3.1"/><path d="M10 18.8h4"/>',
+    wide: '<rect x="2" y="4" width="20" height="14" rx="2.8"/><path d="M8 21h8m-4-3v3"/>',
+    today: '<rect x="2.9" y="5" width="18.2" height="16.5" rx="2.9"/><path d="M7.2 2.4v4M16.8 2.4v4M3.1 9.7h17.8"/>',
+    study: '<path d="M12 6.2c-2.8-2-6.5-2.4-10-1v14c3.5-1.4 7.2-1 10 .9 2.8-1.9 6.5-2.3 10-.9v-14c-3.5-1.4-7.2-1-10 1Zm0 0v13.4"/>',
+    health: '<path d="M12 20.9C9.5 18.6 2.3 13.5 2.3 8.5c0-5.6 6.6-7.7 9.7-2.6 3.1-5.1 9.7-3 9.7 2.6 0 5-7.2 10.1-9.7 12.4Z"/>',
+    review: '<path d="M4.7 20.6v-5.1M12 20.6V10.1M19.3 20.6V3.4"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     minus: '<path d="M5 12h14"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -36,7 +38,7 @@
     upload: '<path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M8 3v4M16 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>',
     inventory: '<path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7v10l8 4 8-4V7M12 11v10"/>',
-    ledger: '<rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 8h10M7 12h4M7 16h4M16 12v5M14 14.5h4"/>',
+    ledger: '<ellipse cx="12" cy="6.3" rx="8.9" ry="3.6"/><path d="M4.5 8.3Q3.1 9 3.1 10.9C3.1 15.8 20.9 15.8 20.9 10.9Q20.9 9 19.5 8.3M4.5 13Q3.1 13.9 3.1 15.7C3.1 20.6 20.9 20.6 20.9 15.7Q20.9 13.9 19.5 13"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/>',
     meal: '<path d="M7 3v7M4 3v4a3 3 0 0 0 6 0V3M7 10v11M16 3c-2 3-2 7 0 9h3V3h-3ZM18 12v9"/>',
     supplement: '<path d="m8.5 4.5 11 11a4.95 4.95 0 0 1-7 7l-11-11a4.95 4.95 0 0 1 7-7Z" transform="rotate(-45 12 12)"/><path d="m8 16 8-8"/>',
@@ -56,7 +58,7 @@
   };
 
   function icon(name, className) {
-    return '<svg class="icon ' + (className || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || ICONS.today) + '</svg>';
+    return '<svg class="icon ' + (className || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || ICONS.today) + '</svg>';
   }
 
 
@@ -78,8 +80,12 @@
     return `<div class="heading"><h2>${ic ? icon(ic) : ''}${esc(name)}</h2>${actions}</div>`;
   }
   function lead(name, d, action = '', note = '') {
-    return `<div class="lead"><div><h1>${esc(name)}</h1>${note ? `<p>${esc(note)}</p>` : ''}</div>
-      ${action}</div>${d ? dateNav(d) : ''}`;
+    const route = App.route();
+    const tools = route.page === 'settings' ? link('calendar', route.date, '打开日历', 'calendar', 'plain only') :
+      link('settings', route.date, '设置', 'settings', 'plain only');
+    return '<div class="lead"><h1>' + esc(name) + '</h1><div class="top-actions">' +
+      action + tools + '</div></div>' + (note ? '<p class="context">' + esc(note) + '</p>' : '') +
+      (d ? dateNav(d) : '');
   }
   function dateNav(d) {
     const today = U.todayISO();
@@ -123,7 +129,7 @@
   }
   function segment(name, values, current, act) {
     return `<div class="segment" role="group" aria-label="${esc(name)}">${Object.entries(values).map(([v, label]) =>
-      `<button type="button" data-act="${act}" data-value="${esc(v)}" aria-pressed="${v === String(current)}">${esc(label)}</button>`).join('')}</div>`;
+      `<button type="button" data-act="${act}" data-value="${esc(v)}" aria-pressed="${v === String(current)}"><i aria-hidden="true"></i>${esc(label)}</button>`).join('')}</div>`;
   }
 
   let timer;
@@ -147,8 +153,30 @@
     box.textContent = message;
     box.scrollIntoView({ block: 'nearest' });
   }
-  function form({ title, body, submit = '保存', cancel = '取消', save, mount, danger = false, tools = '' }) {
+  // 旋转屏幕时保留同一个表单和选中项，在空间不足时切为底部面板。
+  function placeModeMenu() {
     const dialog = root();
+    const rect = document.querySelector('#view .mode')?.getBoundingClientRect();
+    const top = rect && Math.round(rect.bottom + 8);
+    if (!rect || top <= 0 || innerHeight < 645 || innerHeight - top < 490) {
+      dialog.dataset.layout = 'sheet';
+      return;
+    }
+    const inset = Math.max(14, innerWidth - rect.right - 24);
+    dialog.dataset.layout = 'menu';
+    dialog.style.setProperty('--menu-y',top+'px');
+    dialog.style.setProperty('--menu-inset',Math.min(inset, innerWidth*.32)+'px');
+  }
+  window.addEventListener('resize', () => {
+    if (root().open && root().querySelector('.mode-list')) placeModeMenu();
+  });
+
+  function form({ title, body, anchor, layout, submit = '保存', cancel = '取消', save, mount, danger = false, tools = '' }) {
+    const dialog = root();
+    const swapped = dialog.open;
+    dialog.dataset.layout = layout || 'sheet';
+    delete dialog.dataset.dirty;
+    if (anchor) placeModeMenu();
     dialog.innerHTML = `<form autocomplete="off">
       <div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${button('close', '关闭', 'close', 'only plain')}</div>
       <div class="sheet-content">${body}${tools ? `<div class="tools">${tools}</div>` : ''}</div>
@@ -167,7 +195,9 @@
     };
     if (mount) mount(el);
     document.body.classList.add('locked');
-    if (!dialog.open) dialog.showModal();
+    if (!swapped) dialog.showModal();
+    else App.motion.animate(el.querySelector('.sheet-content'), [
+      { opacity:.3, transform:'translateY(8px)' }, { opacity:1, transform:'none' }], 210);
     dialog.querySelector('.sheet-content').scrollTop = 0;
     const focus = el.querySelector('[autofocus]') || el.querySelector('button');
     focus.focus({ preventScroll: true });

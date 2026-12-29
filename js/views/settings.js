@@ -74,19 +74,20 @@
           <section class="panel">
             ${heading('sun', '外观')}
             ${segment('外观', { auto: '跟随系统', light: '浅色', dark: '深色' }, s.theme, 'theme')}
+            ${A.preview.settings()}
           </section>
           ${scheduleSettings(s, d)}
         </div>
         <div class="stack">
           <section class="panel">
             ${heading('backup', '备份与恢复')}
-            <p class="hint">数据只保存在本机浏览器。换设备、重装或清理浏览器前请备份。完整 JSON 包含日记、心情等全部私人内容，请安全保管。</p>
+            <p class="hint">此处只读写独立预览。请使用示例数据试用，勿导入真实日记。JSON 备份包含全部试用记录。</p>
             ${button('export', '导出完整 JSON', 'backup', 'primary wide')}
             ${button('import', '选择备份导入', 'upload', 'soft wide')}
             ${backupLinks()}
             ${button('journal-export', '导出全部私人日记', 'note', 'text wide')}
             <details data-state="reset"><summary>管理本机记录 ${icon('down')}</summary>
-              ${button('reset', '重置当前记录', 'trash', 'plain red wide')}
+              ${button('reset', '重置预览记录', 'trash', 'plain red wide')}
             </details>
           </section>
           <section class="panel">
@@ -101,10 +102,10 @@
           </section>
           <section class="panel">
             ${heading('privacy', '设备与隐私')}
-            <p>Daily Rhythm · 个人成长管理 V2</p>
+            <p>Daily Rhythm · 个人成长管理 V2 · 独立预览</p>
             <p class="hint">无需账号，无统计追踪或云同步。记录与本机备份均未加密。建议在个人设备上使用并定期导出。</p>
             <p class="hint" id="offline-state">${esc(A.offlineStatus())}</p>
-            ${A.canInstall() ? button('install', '安装到本机', 'add', 'soft wide') :
+            ${!A.preview.localServer ? '' : A.canInstall() ? button('install', '安装到本机', 'add', 'soft wide') :
               '<p class="hint">可在支持安装的浏览器菜单中选择「安装应用」或「添加到主屏幕」。</p>'}
           </section>
         </div>

@@ -1,0 +1,67 @@
+:root { --max:590px; }
+.columns,.dashboard,.lesson-grid { grid-template-columns:minmax(0,1fr); gap:0; }
+.dashboard .schedule { border-top:var(--hair) solid var(--line); }
+.ledger-grid>.stack { display:contents; }
+.ledger-grid>.stack>.feature { order:-2; }
+.ledger-grid>section { order:-1; }
+.subnav .btn { padding-inline:2px; gap:5px; font-size:.93rem; }
+.subnav .icon { width:18px; }
+.entry>.controls,.stock>.controls { margin-right:-8px; }
+.bars { gap:2px; }
+.cal-cell { min-height:55px; border-radius:14px; }
+.cal-grid { margin-inline:min(-7px,calc((100% - 308px)/2)); }
+#sheet { --arrive:translateY(min(75px,10vh)); width:100%; max-width:620px; margin:auto auto 0; border-radius:29px 29px 0 0; }
+.sheet-head,.sheet-content,.sheet-foot {
+  padding-left:max(21px,calc(var(--safe-x) + 4px)); padding-right:max(21px,calc(var(--safe-x) + 4px));
+}
+.sheet-foot { padding-bottom:calc(14px + var(--safe-bottom)); }
+.pair { gap:9px; }
+.lead:has(h1 + .top-actions) h1 { font-size:clamp(1.875rem,8.7vw,2.35rem); }
+body[data-route=syllabus] .lead h1 { font-size:min(1.47rem,10.7vw); text-wrap:balance; }
+@media (max-width:390px) {
+  :root { --side:21px; }
+  .day-tools h1 { font-size:clamp(1.85rem,9.45vw,2.33rem); }
+  .mode { font-size:.93rem; padding-inline:13px 10px; gap:4px; }
+  .pair:has([type=date]) { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:370px) {
+  :root { --side:18px; }
+  .day-tools h1 { font-size:clamp(1.65rem,9.3vw,2.08rem); }
+  .tile span { gap:6px; font-size:.93rem; }
+  .tile:first-child { padding-right:8px; }
+  .tile:last-child { padding-left:8px; }
+  .tile strong { font-size:.985rem; }
+  .week-strip { margin-inline:min(-7px,calc((100% - 308px)/2)); }
+  .weekday b { font-size:1.06rem; }
+  .day-tools { gap:1px; }
+  [data-route=syllabus] .top-actions .btn:not(.only) .icon { display:none; }
+  .date-nav .btn { font-size:.855rem; gap:4px; }
+  .date-nav .btn[data-act=choose-date] .icon { display:none; }
+  .segment button { font-size:.83rem; }
+  .day-checks { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .top-actions .btn:not(.only) { font-size:.91rem; }
+  .subnav .btn { font-size:.87rem; }
+  #tabbar { width:calc(100% - 26px - 2 * var(--safe-x)); }
+  .tab { min-height:54px; }
+  .dashboard h2,.dashboard .h2 { font-size:1.28rem; }
+  .priorities .row-title { font-size:1.06rem; }
+}
+@media (max-width:340px) {
+  .mode { padding-inline:10px 8px; font-size:.875rem; }
+  .gear { margin-right:-9px; }
+  .timeline .row-text { font-size:1rem; }
+  .top-actions .btn:not(.only) .icon { display:none; }
+}
+
+/* 桌面窄栏检查直接使用同一套移动样式，不模拟硬件或状态栏。 */
+@media (min-width:760px) {
+  :root { --max:342px; --side:25.5px; }
+  #tabbar { width:357px; }
+  #sheet { max-width:393px; }
+  .day-tools h1 { font-size:2.505rem; }
+  .lead:has(h1 + .top-actions) h1 { font-size:2.14rem; }
+  body[data-route=syllabus] .lead h1 { font-size:min(1.47rem,10.7vw); text-wrap:balance; }
+  .tile:first-child { padding-right:20px; }
+  .tile:last-child { padding-left:20px; }
+  .preview-controls .controls { gap:5px; }
+}

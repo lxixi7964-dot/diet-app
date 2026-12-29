@@ -55,7 +55,7 @@
               { track, kind: track === 'cet' ? 'topic' : 'lab' }))}
             ${events.map(e => tasks.taskRow(e, d)).join('') || UI.empty('study', '这天还没有学习安排',
               '随时记一次学习，实际用时可以稍后补。', button('add-event', '记一次学习', 'add', 'soft', { track }))}
-            ${events.length ? '<p class="hint">点圆圈切换完成状态，点标题补用时和笔记。</p>' : ''}
+            ${events.length ? '<p class="hint">勾选完成，点标题补用时和笔记。</p>' : ''}
           </section>
           ${link('syllabus', d, '编辑 35 天学习模板', 'calendar', 'surface wide')}
         </div>
